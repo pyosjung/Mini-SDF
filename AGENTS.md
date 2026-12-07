@@ -63,6 +63,13 @@
     Claude가 리뷰 댓글을 읽고 같은 브랜치에서 고친 뒤 사람이 머지한다.
   - Codex 구현 PR: Claude가 리뷰한다. 사람이 "PR #n 리뷰해 줘"라고 요청하거나, Claude가 세션 시작 시 열린 PR을 확인한다.
 
+### 설계 검증 (Codex)
+- [복잡] 작업은 구현 전에 **설계 PR**(spec.md·decisions.md 등 문서 변경만)을 먼저 열고 Codex 리뷰를 받는다. 머지된 뒤 같은 설계로 구현 PR을 연다.
+- **기획·설계 전체 점검**: 아래 때에 Claude가 `docs/tasks/codex-design-audit.md` 메모로 Codex에 읽기 전용 점검을 맡긴다 (위임 방식은 "Codex 위임" 절).
+  - 주차가 바뀐 뒤 첫 세션 (roadmap 일정표의 주차 상태가 바뀌었을 때) — 세션 시작 브리핑에서 Claude가 먼저 제안한다
+  - 큰 기획 변경(MVP 범위·기술 스택·대상 직무) 직후, 또는 사람이 요청할 때
+- 점검 결과는 Claude가 동의/반론/사람 결정 필요로 정리해 `docs/reviews/`에 남기고, 결정은 사람이 한다.
+
 ### 맥락 전달 (Codex는 설계 대화를 보지 못한다)
 - 설계 결과는 반드시 spec.md·decisions.md·PR 본문에 남긴다. 대화에만 있는 결정은 없는 것으로 본다.
 - Codex에 맡길 작업은 Claude가 작업 메모(목표, 관련 spec 절, 완료 기준)로 넘긴다.
@@ -77,7 +84,12 @@
 3. Claude가 가져온다: `git fetch <clone 경로> <브랜치>:<브랜치>`.
    push 전에 작성자 이메일이 noreply 주소인지 확인한다(공개 저장소). 아니면 내용은 그대로 두고 `git commit --amend --no-edit --reset-author`로 작성자만 바꾸고 PR 본문에 적는다.
 4. Claude가 push하고 PR을 연다(본문에 "구현: Codex"). 리뷰는 Claude가 PR 댓글로 하고, 머지는 사람이 한다.
-- Codex는 백그라운드로 돌리고 `/codex:status`로 끝났는지 확인한다. 실패하면 원인을 사람에게 알린다.
+- Codex는 백그라운드로 돌린다. 실패하면 원인을 사람에게 알린다.
+- 주의 (Windows, 2026-12-08 PR #13에서 겪음)
+  - **진행 확인은 `/codex:status`를 반복하지 않는다.** 상태 확인과 같은 시각에 실행 중이던 Codex 작업이 중단된 일이 있었다. 대신 Codex 작업 폴더의 커밋(`git -C <clone> log`)이나 작업 로그 파일, Codex 대화 기록(`~/.codex/sessions/`)을 본다.
+  - 작업이 중단돼도 플러그인 기록은 '실행 중'으로 남을 수 있다. 오래 진행이 없으면 Codex 대화 기록에서 `turn_aborted`를 확인한다. 이때 `--resume`은 "이전 작업이 실행 중"이라며 실패하므로 남은 단계만 적어 `--fresh`로 다시 맡긴다.
+  - 작업 취소(`codex-companion.mjs cancel`)는 PowerShell에서 실행한다. Git Bash는 `taskkill /PID`의 `/PID`를 경로로 바꿔 실패한다.
+  - Codex가 그림 확인용으로 띄운 Edge가 비정상 종료되면 "msedge.exe 응용 프로그램 오류" 창이 뜬다. 사람에게 [확인]으로 닫아 달라고 하고, Codex가 계속 진행하는지 확인한다.
 - Codex가 이 폴더에서 직접 일하는 동안 Claude가 파일을 바꿔야 하면 git worktree로 옮겨 작업한다.
 - 모델 등 Codex 설정(`~/.codex/config.toml`)은 사람이 정한다.
 
@@ -104,6 +116,11 @@
 - 리뷰 댓글(제목·본문)은 한국어로 작성한다. 코드·파일명·식별자는 원문 그대로 둔다.
 - 리뷰어는 댓글만 남기고 직접 커밋하지 않는다. 예외는 Claude의 `docs/ai-log.md` 기록 커밋뿐이다 (협업 > 검증 절).
 - 근거(파일·줄·재현 상황)를 댓글에 적는다. 근거 없는 추측은 낮은 심각도로 표시한다.
+- 설계 문서(`docs/spec.md`, `docs/decisions.md`, `docs/roadmap.md`)가 바뀐 PR은 추가로 본다:
+  - 결정의 근거와 검토한 대안이 적혀 있는가, 근거가 확인되지 않았는데 '확정'으로 쓰지 않았는가
+  - 다른 결정·spec·roadmap과 충돌하지 않는가 (D-번호를 들어 지적)
+  - 장애·예외 상황(끊김, 재시작, 중복, 순서, 용량)을 다뤘는가
+  - 남은 일정 안에 할 수 있는 범위인가
 
 ## 실행
 ```
