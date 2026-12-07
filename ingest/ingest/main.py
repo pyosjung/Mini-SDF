@@ -138,7 +138,7 @@ def main() -> None:
         if not batch and not spool.oldest():
             continue
 
-        if conn is None or conn.closed:
+        if conn is None or conn.closed or conn.broken:
             conn = try_connect(dsn)
         writer = (lambda t, a, c=conn: write_batch(c, t, a)) if conn is not None else None
         r = deliver(writer, spool, batch, alarms, errors=(psycopg.Error,), is_retryable=is_retryable)
@@ -153,7 +153,7 @@ def main() -> None:
             log.error("DB write failed, spooled %d rows: %s", r.spooled_rows, r.error or "spool not empty")
         for path in r.dropped_files:
             log.error("spool over limit, dropped %s", path.name)
-        if r.error is not None and conn is not None and conn.closed:
+        if r.error is not None and conn is not None and (conn.closed or conn.broken):
             conn = None
         if r.written:
             for a in alarms:
