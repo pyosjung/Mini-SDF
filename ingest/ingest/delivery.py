@@ -45,13 +45,12 @@ def deliver(
     """
     r = DeliveryResult()
     healthy = write is not None
+    # List the spool once per call: re-listing per batch is O(n) each and stalls the loop
+    # when a long outage left thousands of files.
+    backlog = spool.files() if healthy else []
+    done = 0
 
-    for _ in range(max_replay):
-        if not healthy:
-            break
-        path = spool.oldest()
-        if path is None:
-            break
+    for path in backlog[:max_replay]:
         t, a, bad = decode_batch(spool.read(path))
         r.bad_lines += bad
         try:
@@ -62,8 +61,10 @@ def deliver(
                 healthy = False
                 break
             r.quarantined.append(spool.quarantine(path))
+            done += 1
             continue
         spool.remove(path)
+        done += 1
         r.replayed_rows += len(t)
         r.replayed_alarms += len(a)
 
@@ -71,7 +72,9 @@ def deliver(
         return r
 
     text = encode_batch(telemetry, alarms)
-    if healthy and spool.oldest() is None:
+    # Only this process writes the spool, so the listing above is still accurate:
+    # write directly only when every listed batch was handled.
+    if healthy and done == len(backlog):
         try:
             write(telemetry, alarms)
             r.written = True

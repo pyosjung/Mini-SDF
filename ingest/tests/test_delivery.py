@@ -117,3 +117,35 @@ def test_full_disk_loses_batch_but_does_not_raise(tmp_path):
     r = run(db, spool, [row(1), row(2)])
     assert r.lost_rows == 2 and r.spooled_rows == 0
     assert isinstance(r.spool_error, OSError)
+
+class CountingSpool(Spool):
+    def __init__(self, *args):
+        super().__init__(*args)
+        self.listings = 0
+
+    def files(self):
+        self.listings += 1
+        return super().files()
+
+
+def test_spool_is_listed_once_per_call(tmp_path):
+    spool = CountingSpool(tmp_path, 100_000)
+    for i in range(5):
+        spool.put(encode_batch([row(i)], []), now=T0 + timedelta(seconds=i))
+    spool.listings = 0
+    db = FakeDB()
+    r = run(db, spool, [row(9)])
+    assert spool.listings == 1
+    assert db.rows == [0, 1, 2, 3, 4, 9] and r.written
+
+
+def test_backlog_over_max_replay_keeps_new_batch_behind(tmp_path):
+    spool = Spool(tmp_path, 100_000)
+    past = datetime(2000, 1, 1, tzinfo=timezone.utc)  # older than the real clock used for the new batch
+    for i in range(3):
+        spool.put(encode_batch([row(i)], []), now=past + timedelta(seconds=i))
+    db = FakeDB()
+    r = deliver(db.write, spool, [row(9)], [], errors=(DownError,), is_retryable=lambda e: True, max_replay=2)
+    assert db.rows == [0, 1] and not r.written and r.spooled_rows == 1
+    r = deliver(db.write, spool, [], [], errors=(DownError,), is_retryable=lambda e: True, max_replay=2)
+    assert db.rows == [0, 1, 2, 9] and spool.oldest() is None

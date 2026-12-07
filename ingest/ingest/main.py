@@ -42,19 +42,8 @@ def parse(payload: bytes):
     return data
 
 
-def connect_db(dsn: str, stop: Event) -> psycopg.Connection:
-    """Block until the DB accepts a connection (startup only)."""
-    while not stop.is_set():
-        try:
-            return psycopg.connect(dsn)
-        except psycopg.OperationalError as e:
-            log.warning("DB not ready (%s); retrying in 2s", e)
-            stop.wait(2)
-    raise SystemExit(0)
-
-
 def try_connect(dsn: str) -> psycopg.Connection | None:
-    """One reconnect attempt, so the main loop keeps spooling while the DB is down."""
+    """One connect attempt (startup and reconnect), so the loop keeps spooling while the DB is down."""
     try:
         return psycopg.connect(dsn, connect_timeout=2)
     except psycopg.OperationalError as e:
@@ -114,7 +103,8 @@ def main() -> None:
     client.connect_async(os.getenv("MQTT_HOST", "localhost"), int(os.getenv("MQTT_PORT", "1883")))
     client.loop_start()
 
-    conn: psycopg.Connection | None = connect_db(dsn, stop)
+    # No blocking wait for the DB: if it is down at startup, the loop spools and retries.
+    conn: psycopg.Connection | None = try_connect(dsn)
     engine = RuleEngine()
     pending = len(spool.files())
     log.info("ingest running (%d spooled batches to replay)", pending)
@@ -135,8 +125,8 @@ def main() -> None:
                 )
         now = time.monotonic()
         alarms = [a for p in batch for a in engine.evaluate(p, now)]
-        if not batch and not spool.oldest():
-            continue
+        # No early "spool empty?" check: deliver lists the spool once, and an empty
+        # batch with an empty spool returns right away.
 
         if conn is None or conn.closed or conn.broken:
             conn = try_connect(dsn)
