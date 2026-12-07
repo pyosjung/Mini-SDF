@@ -15,7 +15,7 @@
             "type": "command",
             "command": "python \"$CLAUDE_PROJECT_DIR/scripts/pr_status.py\" --hook 2>/dev/null || true",
             "timeout": 60,
-            "statusMessage": "열린 PR과 Codex 리뷰 확인 중"
+            "statusMessage": "진행 상황과 열린 PR 확인 중"
           }
         ]
       }
