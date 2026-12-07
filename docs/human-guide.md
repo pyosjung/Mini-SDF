@@ -54,6 +54,8 @@
 
 ## 지금 내가 할 일 (2026-12-08 기준)
 - [ ] 다음 세션 시작 시 "설계 점검해 줘" → Codex 기획·설계 전체 점검 결과 보고 결정 (`docs/tasks/codex-design-audit.md`)
+- [ ] 설계 점검 후 "위키 설계 PR 열어 줘" → LLM 위키 설계 PR 검토 (제안 내용: `docs/sessions/2026-12-08-llm-위키-검토.md`)
+- [ ] Obsidian 설치 후 `docs/` 폴더를 볼트로 열기, 설정에서 "Use [[Wikilinks]]" 끄기 (구현 PR 머지 후)
 - [ ] Codex 인포그래픽 PR: 라이트·다크 모드에서 대표 이미지·SVG 그림 확인 후 머지
 - [ ] D-3 진동 알람 기준 7.1/11.2 mm/s: ISO 10816 원문을 확인하고 확정 여부 결정 (지금 '검토 중')
 - [ ] `simulator/simulator/equipment.py`, `ingest/ingest/rules.py` 직접 읽어 보기
