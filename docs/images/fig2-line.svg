@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="388" viewBox="0 0 960 388" role="img" aria-labelledby="heading description">
+  <title id="heading">자동차 조립라인</title>
+  <desc id="description">차체, 도장, 의장의 3개 공정에서 8개 설비가 각각 1초마다 데이터를 전송한다.</desc>
+  <defs>
+    <marker id="flow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto" markerUnits="userSpaceOnUse">
+      <path d="M0 0l8 4-8 4z" fill="#1A9E8F"/>
+    </marker>
+  </defs>
+  <rect width="960" height="388" rx="16" fill="#FFFFFF"/>
+  <g font-family="Pretendard, 'Noto Sans KR', 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif" font-size="15" fill="#1F3A5F">
+    <text x="36" y="50" font-size="22" font-weight="700">자동차 조립라인</text>
+    <text x="924" y="50" text-anchor="end" font-weight="700">3개 공정 · 8개 설비</text>
+
+    <g fill="none" stroke="#1A9E8F" stroke-width="2.5">
+      <path d="M316 119h23" marker-end="url(#flow)"/>
+      <path d="M620 119h23" marker-end="url(#flow)"/>
+      <path d="M176 252v23h608v-23"/>
+      <path d="M480 252v48" marker-end="url(#flow)"/>
+    </g>
+
+    <g fill="#F4F6FA" stroke="#1F3A5F" stroke-width="1.5">
+      <rect x="36" y="86" width="280" height="166" rx="12"/>
+      <rect x="340" y="86" width="280" height="166" rx="12"/>
+      <rect x="644" y="86" width="280" height="166" rx="12"/>
+    </g>
+    <g fill="#1F3A5F">
+      <rect x="52" y="101" width="36" height="36" rx="9"/>
+      <rect x="356" y="101" width="36" height="36" rx="9"/>
+      <rect x="660" y="101" width="36" height="36" rx="9"/>
+    </g>
+    <g fill="none" stroke="#FFFFFF" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M60 128h20m-18 0v-4h11v4m-8-4 3-8 6-4 5 4-3 3-3-2-3 3"/>
+      <path d="M364 111h13l-5 6h-8zm8 6 4 3m-2-6 6 1m-6 6 4 4m1-6 3 2"/>
+      <path d="M669 125l9-9m0 0 1-5 4-2-1 4 3 3 4-1-2 4-5 1-9 9a3 3 0 0 1-4-4z"/>
+    </g>
+    <path d="M53 148h246m58 0h246m58 0h246" stroke="#8A94A6" stroke-opacity=".55"/>
+
+    <g font-size="16" font-weight="700">
+      <text x="101" y="125">차체 (BODY)</text>
+      <text x="405" y="125">도장 (PAINT)</text>
+      <text x="709" y="125">의장 (ASSY)</text>
+    </g>
+    <g font-weight="700">
+      <text x="53" y="173">BODY-01</text>
+      <text x="53" y="202">BODY-02</text>
+      <text x="53" y="231">BODY-03</text>
+      <text x="357" y="173">PAINT-01</text>
+      <text x="357" y="202">PAINT-02</text>
+      <text x="661" y="173">ASSY-01</text>
+      <text x="661" y="202">ASSY-02</text>
+      <text x="661" y="231">ASSY-03</text>
+    </g>
+    <g>
+      <text x="139" y="173">차체 용접로봇 #1</text>
+      <text x="139" y="202">차체 용접로봇 #2</text>
+      <text x="139" y="231">실러 도포 로봇</text>
+      <text x="449" y="173">도장 로봇 #1</text>
+      <text x="449" y="202">도장 로봇 #2</text>
+      <text x="747" y="173">체결 공구 스테이션</text>
+      <text x="747" y="202">도어 장착 로봇</text>
+      <text x="747" y="231">액 주입기</text>
+    </g>
+
+    <rect x="36" y="301" width="888" height="58" rx="12" fill="#F4F6FA" stroke="#1A9E8F" stroke-width="1.5"/>
+    <path d="M59 331h6l5-10 7 19 5-9h7" fill="none" stroke="#1A9E8F" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="105" y="336" font-size="16" font-weight="700">각 설비가 1초 주기로 전송</text>
+    <path d="M330 317v26" stroke="#8A94A6" stroke-opacity=".55"/>
+    <text x="351" y="336">상태 · 진동 · 전류 · 온도 · 사이클타임 · 양품/불량 누적 수</text>
+  </g>
+</svg>

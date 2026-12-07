@@ -23,6 +23,7 @@ AI(Claude Code, Codex)와 함께 작업하며 생긴 판단과 수정 기록. �
 | 2026-12-08 | Claude Code | Codex 위임 진행 확인 ([PR #13](https://github.com/pyosjung/Mini-SDF/pull/13), 사용자가 오래 걸리는 이유를 물어 발견) | `/codex:status`로 진행을 여러 번 확인했는데, 두 번째 확인과 같은 시각(22:02:15)에 Codex 작업이 `turn_aborted`로 중단됨. 플러그인 기록은 계속 '실행 중'이라 약 20분 동안 멈춘 줄 몰랐음 (인과는 시각 일치로 추정) | Codex 대화 기록으로 원인 확인 → 남은 단계만 `--fresh`로 다시 맡겨 완료. AGENTS.md Codex 위임 절에 "진행 확인은 커밋·로그로" 주의 추가 |
 | 2026-12-08 | Claude Code | Codex 작업 취소·재개 (PR #13) | Git Bash에서 취소 명령이 `taskkill /PID`의 `/PID`를 경로로 바꿔 실패. 끊긴 작업이 '실행 중'으로 남아 `--resume`도 실패 | PowerShell로 확인·정리, 새 작업으로 재위임. AGENTS.md에 주의 추가 |
 | 2026-12-08 | Codex | SVG 렌더링 확인 (PR #13, 사용자 화면에 오류 창이 떠 발견) | 그림 확인용으로 화면 없이 띄운 Edge가 비정상 종료돼 "msedge.exe 응용 프로그램 오류" 창이 사용자 화면에 뜸 | 창을 닫은 뒤 Codex가 계속 진행해 커밋 완료. AGENTS.md에 대처 방법 추가 |
+| 2026-12-08 | Codex | 그림 4 SVG (Codex 리뷰로 발견, [PR #13](https://github.com/pyosjung/Mini-SDF/pull/13) P2) | 하단 설명 두 줄을 같은 높이에 두고 긴 설명을 오른쪽 정렬해, 글꼴이 넓어지면 앞 문구를 덮음. Claude 리뷰는 수정 전 렌더링 이미지와 이 PC의 Pretendard 글꼴로 봐서 놓침 | 설명을 다음 줄로 내리고 카드 높이를 늘림 (c011859, Codex). Claude가 수정본을 다시 렌더링해 확인 |
 
 ## 작성 요령
 - 프롬프트 원문보다 **무엇을 요청했고, 어디가 틀렸고, 어떻게 확인했는지**를 쓴다.

@@ -1,5 +1,9 @@
 # Mini-SDF — AI 기반 미니 소프트웨어 정의 공장
 
+![Mini-SDF 개념 일러스트: 자동차 조립라인의 데이터가 관제 화면과 AI로 모이는 모습](docs/images/hero.png)
+
+*생성형 AI로 만든 개념 이미지*
+
 가상 자동차 조립라인(차체·도장·의장)의 설비 데이터를 MQTT로 수집하고, MES·실시간 대시보드·예지보전 AI·
 자연어 질의 에이전트까지 연결하는 개인 프로젝트입니다.
 
@@ -28,24 +32,7 @@
                                          [mes-api(Spring)] [dashboard] [phm] [brain]
 ```
 
-```mermaid
-flowchart LR
-    simulator["가상 설비<br/>simulator"] -->|MQTT| broker["MQTT 브로커<br/>Mosquitto"]
-    broker --> ingest["수집 · Rule 알람<br/>ingest"]
-    ingest --> db[("TimescaleDB")]
-    ingest -->|알람 발행| alarms["factory/alarms"]
-
-    opc["가상 설비의 OPC UA 서버<br/>(예정)"] -.->|OPC UA| gateway["gateway"]
-    gateway -.->|MQTT · UNS| broker
-    db -.- mes["생산관리<br/>mes-api"]
-    db -.- phm["이상 탐지<br/>phm"]
-    db -.- brain["자연어 질의<br/>brain"]
-    alarms -.-> dashboard["실시간 상황판<br/>dashboard"]
-    db -.- dashboard
-
-    classDef planned fill:#eaeef2,stroke:#6e7781,color:#24292f,stroke-dasharray:5 3
-    class opc,gateway,mes,phm,brain,dashboard planned
-```
+![전체 구성도. 구현된 MQTT 수집 경로와 예정된 모듈](docs/images/fig1-architecture.svg)
 
 ## 실행
 
