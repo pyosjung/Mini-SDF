@@ -123,7 +123,11 @@ def section_items(text: str, title: str) -> list[str]:
     for i, line in enumerate(lines):
         head = line.lstrip()
         is_heading = head.startswith("#")
-        if title not in line or not (is_heading or head.startswith("- ")):
+        # 제목 줄만 인정: `## title...` 또는 `- **title**...` (본문에 title이 언급된 줄은 제외)
+        if is_heading:
+            if title not in head.lstrip("#").strip()[: len(title) + 2]:
+                continue
+        elif not head.startswith(f"- **{title}"):
             continue
         base = len(line) - len(head)
         items: list[str] = []

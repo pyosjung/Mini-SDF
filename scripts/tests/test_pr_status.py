@@ -64,6 +64,8 @@ def test_parse_pages_joins_paginated_arrays():
 
 
 SESSION = """# s
+- **AI가 한 것**
+  - hook이 최근 세션의 다음 할 일을 읽음
 - **결과**: x
 - **다음 할 일**
   - A 하기
@@ -93,6 +95,11 @@ ROADMAP = """## 4주 일정
 |---|---|---|
 | X | 단순 | Codex |
 """
+
+
+def test_section_items_ignores_lines_that_only_mention_title():
+    # 본문에 "다음 할 일"이 먼저 언급돼도 제목 줄의 항목을 읽는다
+    assert section_items(SESSION, "다음 할 일") == ["A 하기", "B 하기"]
 
 
 def test_section_items_bullet_and_heading_forms():
