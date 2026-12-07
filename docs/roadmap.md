@@ -57,6 +57,23 @@
 | 3주 | 대시보드 (실시간·알람) + PHM 이상 탐지 | |
 | 4주 | SD Brain-lite + 평가셋, CI, 시연 영상, README 정리 | |
 
+## 작업 배정 (초안, 사람이 조정)
+판정은 `AGENTS.md`의 단순/복잡 체크리스트 번호(1 새 결정, 2 여러 모듈, 3 장애·동시성, 4 스키마·payload, 5 보안·가드레일)를 따른다.
+
+| 작업 | 판정 | 담당 |
+|---|---|---|
+| UNS 토픽 전환 (spec·simulator·ingest) | 복잡 (2, 4) | Claude |
+| OPC UA 서버 + gateway | 복잡 (1, 2, 3) | Claude |
+| MES 엔티티·CRUD API (계획·지시·실적·불량·비가동) | 단순 (spec에 테이블이 있음) | Codex |
+| 작업지시 상태 전이·실적 집계 규칙 | 복잡 (1, 3) | Claude |
+| 대시보드 화면 컴포넌트 (기존 패턴) | 단순 | Codex |
+| 대시보드 실시간 연결 (WebSocket/MQTT) | 복잡 (1, 2) | Claude |
+| PHM 이상 탐지 | 복잡 (1) | Claude |
+| brain 자연어→SQL + 가드레일 | 복잡 (1, 5) | Claude |
+| brain 평가셋 문항, CI 설정, README | 단순 | Codex |
+
+MES CRUD는 spec에 테이블만 있고 API 형식(URL·요청/응답)은 아직 없다. Codex에 넘기기 전에 Claude가 사람과 API 명세를 spec.md에 먼저 정한다.
+
 ## 확장 트랙 (MVP 후, 지원 직무에 맞춰 1~2개 선택)
 - MES/백엔드: LOT·시리얼 추적, 작업지시 상태머신, SPC 관리도
 - 설비연동(OT): Modbus TCP 어댑터, C# 설비 클라이언트, OPC UA 보안(인증서)
