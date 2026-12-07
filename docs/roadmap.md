@@ -19,7 +19,7 @@
 | 프론트 | React + TypeScript | 실시간 대시보드 |
 | 인프라 | Docker Compose, GitHub Actions | 한 번에 실행, CI/CD 우대사항 대응 |
 
-세부 결정 이유는 `docs/decisions.md`(사람이 작성)에 기록한다.
+세부 결정 이유는 `docs/decisions.md`(AI 작성, 사람 검토)에 기록한다.
 
 ## 아키텍처
 

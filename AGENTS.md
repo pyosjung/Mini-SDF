@@ -32,7 +32,7 @@
 - 작업 단위 = 모듈 1개 또는 기능 1개. 브랜치 `feat/<module>-<기능>`.
 - 다른 AI가 만든 PR은 spec.md 준수 여부, 테스트 유무, I/O 분리 여부를 기준으로 리뷰한다.
 - AI가 틀렸던 점, 사람이 직접 고친 점은 `docs/ai-log.md`에 기록한다.
-- 설계 결정은 사람이 `docs/decisions.md`에 기록한다. AI는 이 파일에 쓰지 않는다.
+- 설계 결정은 AI가 대화를 바탕으로 `docs/decisions.md`에 기록하고 사람이 검토한다. 사람이 내린 결정만 '확정'으로 쓰고, 근거가 확인되지 않은 것은 '검토 중'으로 둔다. AI 제안은 '검토한 대안'이나 '제안'으로 구분한다.
 - 세션 종료 시 `docs/sessions/YYYY-MM-DD-주제.md`에 요약 초안을 남긴다(요청·AI가 한 것·사람의 결정·커밋·토큰·다음 할 일). 대화 원본(jsonl)은 커밋하지 않는다.
 - 세션 종료 시 `python scripts/token_report.py --last` 결과를 `docs/token-log.md` 기록표에 한 줄 추가한다.
 
