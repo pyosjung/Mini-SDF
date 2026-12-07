@@ -1,0 +1,255 @@
+"""세션 시작 브리핑: 진행 상황·다음 할 일 + 열린 PR과 Codex 리뷰 상태 (SessionStart hook용).
+
+    python scripts/pr_status.py          # 사람이 읽는 요약
+    python scripts/pr_status.py --hook   # Claude Code SessionStart hook JSON
+
+브리핑은 저장소 파일(최근 세션 요약, 로드맵 일정표, human-guide)에서 읽는다.
+PR 상태는 gh로 읽고, gh가 없거나 로그인돼 있지 않거나 네트워크가 안 되면 생략한다.
+어떤 경우에도 0으로 끝난다 (세션 시작을 막지 않기 위해).
+"""
+
+import argparse
+import json
+import re
+import shutil
+import subprocess
+import sys
+from dataclasses import dataclass
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+CODEX_LOGIN = "chatgpt-codex-connector[bot]"
+STATE_RE = re.compile(r"codex-review-state:v1 (\{.*?\}) -->", re.DOTALL)
+GH_FALLBACK = Path(r"C:\Program Files\GitHub CLI\gh.exe")
+
+
+# ---------- PR 상태 ----------
+
+@dataclass
+class PrStatus:
+    number: int
+    title: str
+    head: str
+    state: str  # "clean" | "findings" | "pending"
+    reviewed: str | None  # commit the latest Codex review looked at
+
+    def line(self) -> str:
+        short = self.head[:7]
+        if self.state == "clean":
+            what = f"최신 커밋 {short}에 Codex 지적 없음 → 머지 판단 가능"
+        elif self.state == "findings":
+            what = f"최신 커밋 {short}에 Codex 미해결 지적 있음 → 수정 필요"
+        elif self.reviewed:
+            what = f"최신 커밋 {short}은 아직 Codex 리뷰 전 (마지막 리뷰: {self.reviewed[:7]}) → `@codex review` 요청 필요"
+        else:
+            what = "Codex 리뷰 기록 없음 → `@codex review` 요청 필요"
+        return f"- PR #{self.number} {self.title}: {what}"
+
+
+def codex_state(comments: list[dict]) -> dict | None:
+    """The newest Codex summary state ({"commit_sha", "has_unresolved_findings", ...})."""
+    for c in reversed(comments):
+        if (c.get("user") or {}).get("login") != CODEX_LOGIN:
+            continue
+        m = STATE_RE.search(c.get("body") or "")
+        if m:
+            try:
+                return json.loads(m.group(1)).get("code_review")
+            except json.JSONDecodeError:
+                return None
+    return None
+
+
+def classify(number: int, title: str, head: str, comments: list[dict]) -> PrStatus:
+    state = codex_state(comments)
+    reviewed = state.get("commit_sha") if state else None
+    if not state or reviewed != head or state.get("status") != "completed":
+        return PrStatus(number, title, head, "pending", reviewed)
+    return PrStatus(number, title, head, "findings" if state.get("has_unresolved_findings") else "clean", reviewed)
+
+
+def parse_pages(text: str) -> list:
+    """`gh api --paginate` output: one JSON array per page, printed back to back."""
+    decoder = json.JSONDecoder()
+    items: list = []
+    text = text.strip()
+    i = 0
+    while i < len(text):
+        page, i = decoder.raw_decode(text, i)
+        items.extend(page if isinstance(page, list) else [page])
+        while i < len(text) and text[i].isspace():
+            i += 1
+    return items
+
+
+def gh_path() -> str | None:
+    found = shutil.which("gh")
+    if found:
+        return found
+    return str(GH_FALLBACK) if GH_FALLBACK.exists() else None
+
+
+def gh_text(gh: str, *args: str) -> str:
+    out = subprocess.run([gh, *args], capture_output=True, text=True, encoding="utf-8", timeout=20, check=True)
+    return out.stdout
+
+
+def collect(gh: str) -> list[PrStatus]:
+    repo = json.loads(gh_text(gh, "repo", "view", "--json", "nameWithOwner"))["nameWithOwner"]
+    prs = json.loads(gh_text(gh, "pr", "list", "--state", "open", "--json", "number,title,headRefOid"))
+    result = []
+    for pr in prs:
+        comments = parse_pages(gh_text(gh, "api", f"repos/{repo}/issues/{pr['number']}/comments", "--paginate"))
+        result.append(classify(pr["number"], pr["title"], pr["headRefOid"], comments))
+    return result
+
+
+def pr_statuses() -> list[PrStatus] | None:
+    """None when PR state could not be read (no gh, offline, ...)."""
+    gh = gh_path()
+    if gh is None:
+        return None
+    try:
+        return collect(gh)
+    except (subprocess.SubprocessError, OSError, json.JSONDecodeError, KeyError):
+        return None
+
+
+# ---------- 진행 상황 브리핑 (저장소 파일) ----------
+
+def section_items(text: str, title: str) -> list[str]:
+    """Bullet items under a `## title` heading or a `- **title**` bullet."""
+    lines = text.splitlines()
+    for i, line in enumerate(lines):
+        head = line.lstrip()
+        is_heading = head.startswith("#")
+        if title not in line or not (is_heading or head.startswith("- ")):
+            continue
+        base = len(line) - len(head)
+        items: list[str] = []
+        for nxt in lines[i + 1:]:
+            s = nxt.strip()
+            if not s:
+                if items:
+                    break
+                continue
+            indent = len(nxt) - len(nxt.lstrip())
+            if s.startswith("#") or (not is_heading and indent <= base):
+                break
+            if s.startswith("- "):
+                items.append(s[2:])
+        return items
+    return []
+
+
+def open_todos(items: list[str]) -> list[str]:
+    """Drop checked `[x]` items and strip the `[ ]` box."""
+    out = []
+    for it in items:
+        if it.lower().startswith("[x]"):
+            continue
+        out.append(it.removeprefix("[ ] "))
+    return out
+
+
+def roadmap_pending(text: str) -> list[str]:
+    """Rows of the 4주 일정 table whose 상태 is not 완료."""
+    rows = []
+    in_schedule = False
+    for line in text.splitlines():
+        if line.startswith("## "):
+            in_schedule = "일정" in line
+            continue
+        if not in_schedule or not line.startswith("|"):
+            continue
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        if len(cells) != 3 or cells[0] in ("주차", "") or set(cells[0]) <= set("-: "):
+            continue
+        week, work, status = cells
+        if status != "완료":
+            rows.append(f"{week} {work}" + (f" ({status})" if status else ""))
+    return rows
+
+
+def latest_session(sessions_dir: Path) -> Path | None:
+    files = sorted(sessions_dir.glob("*.md"))
+    return files[-1] if files else None
+
+
+def read(path: Path) -> str:
+    try:
+        return path.read_text(encoding="utf-8")
+    except OSError:
+        return ""
+
+
+def briefing(root: Path) -> list[str]:
+    lines = []
+    session = latest_session(root / "docs" / "sessions")
+    if session:
+        steps = section_items(read(session), "다음 할 일")
+        lines.append(f"- 최근 세션 요약: docs/sessions/{session.name}")
+        lines += [f"  - 다음 할 일: {s}" for s in steps]
+    pending = roadmap_pending(read(root / "docs" / "roadmap.md"))
+    if pending:
+        lines.append("- 로드맵 남은 일정:")
+        lines += [f"  - {p}" for p in pending[:3]]
+    todos = open_todos(section_items(read(root / "docs" / "human-guide.md"), "지금 내가 할 일"))
+    if todos:
+        lines.append("- 사람이 할 일 (human-guide):")
+        lines += [f"  - {t}" for t in todos]
+    return lines
+
+
+# ---------- 출력 ----------
+
+def report(brief: list[str], statuses: list[PrStatus] | None) -> str:
+    parts = []
+    if brief:
+        parts.append("[진행 상황]\n" + "\n".join(brief))
+    if statuses is None:
+        parts.append("[열린 PR]\n- 확인 실패 (gh 없음·로그인·네트워크) → 필요하면 직접 확인")
+    elif statuses:
+        parts.append("[열린 PR]\n" + "\n".join(s.line() for s in statuses))
+    else:
+        parts.append("[열린 PR]\n- 없음")
+    return "\n".join(parts)
+
+
+def hook_output(brief: list[str], statuses: list[PrStatus] | None) -> dict:
+    context = (
+        "[세션 시작 브리핑]\n"
+        f"{report(brief, statuses)}\n"
+        "사용자의 첫 메시지에 답할 때 먼저 3~6줄로 브리핑한다: 지금까지 진행 상황, 열린 PR 상태, 오늘 할 일 후보와 추천 1개. "
+        "위 내용은 파일 기준이라 낡았을 수 있으니 git log·PR 상태로 이미 끝난 항목은 빼고 말한다. "
+        "사용자가 이미 구체적인 작업을 요청했으면 브리핑은 한두 줄로 줄이고 그 작업을 한다. "
+        "PR 처리는 AGENTS.md 협업 > 검증의 리뷰 흐름을 따른다: Claude PR의 Codex 지적은 같은 브랜치에서 고치고 "
+        "pytest·ruff 통과 후 push, ai-log 기록, PR 본문 커밋 표 갱신, `@codex review` 재요청. "
+        "최신 커밋에 지적이 없으면 머지 가능 여부와 근거만 알린다. 머지는 하지 않는다."
+    )
+    n = "?" if statuses is None else str(len(statuses))
+    return {
+        "systemMessage": f"세션 브리핑 준비됨 (열린 PR {n}개)",
+        "hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": context},
+    }
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--hook", action="store_true", help="Claude Code SessionStart hook JSON으로 출력")
+    args = parser.parse_args()
+
+    brief = briefing(ROOT)
+    statuses = pr_statuses()
+    if not brief and not statuses:
+        return 0
+    sys.stdout.reconfigure(encoding="utf-8")
+    if args.hook:
+        print(json.dumps(hook_output(brief, statuses), ensure_ascii=False))
+    else:
+        print(report(brief, statuses))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

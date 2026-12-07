@@ -57,6 +57,11 @@
 | 3주 | 대시보드 (실시간·알람) + PHM 이상 탐지 | |
 | 4주 | SD Brain-lite + 평가셋, CI, 시연 영상, README 정리 | |
 
+- 4주 CI 작업 때 함께: Codex 리뷰 대응 자동화 — Codex가 PR에 리뷰를 남기면 GitHub Actions(claude-code-action)가 Claude를 실행해 같은 브랜치에서 수정·push·`@codex review` 재요청.
+  인증은 구독 토큰(`claude setup-token` → 저장소 Secret `CLAUDE_CODE_OAUTH_TOKEN`)을 먼저 시도하고, 인증 오류(claude-code-action 이슈 #1281)가 나면 API 키를 검토한다.
+  PR당 수정 횟수 상한(예: 5회)을 두고 넘으면 멈춰 사람에게 알린다. 머지는 사람만 한다. gh 토큰에 Workflows 권한 추가 필요.
+  그 전까지는 세션 시작 hook(`scripts/pr_status.py`)이 열린 PR의 Codex 리뷰 상태를 알려 준다.
+
 ## 작업 배정 (초안, 사람이 조정)
 판정은 `AGENTS.md`의 단순/복잡 체크리스트 번호(1 새 결정, 2 여러 모듈, 3 장애·동시성, 4 스키마·payload, 5 보안·가드레일)를 따른다.
 

@@ -14,6 +14,7 @@ AI(Claude Code, Codex)와 함께 작업하며 생긴 판단과 수정 기록. �
 | 2026-12-08 | Claude Code | ingest 기동 (Codex 리뷰로 발견, PR #1 2차 P2) | 기동 시 DB가 꺼져 있으면 `connect_db`가 무한 대기해 데이터가 메모리 큐에만 쌓임. 그 사이 재시작하면 전부 유실 (D-7 위반) | 기동 때도 한 번만 연결을 시도하고 실패하면 spool에 보관하며 재연결. spec.md에 동작 명시 (e67ea01) |
 | 2026-12-08 | Claude Code | ingest spool 재전송 (Codex 리뷰로 발견, PR #1 2차 P2) | 묶음마다 `spool.oldest()`로 폴더 전체를 다시 읽어, 파일 3만 개에서 50묶음 처리에 18.7초(Codex 재현). 1초 주기 루프가 멈춤 | 호출당 목록을 한 번만 읽고 앞에서부터 처리. 목록 1회·순서 유지 테스트 추가 (e67ea01) |
 | 2026-12-08 | Claude Code | ingest DB 재연결 (Codex 리뷰로 발견, PR #1 3차 P1) | 기동 시 DB 미연결·연결 단절·복구를 판단하는 코드가 main 루프 안에 MQTT·DB 코드와 섞여 있어 테스트가 없음 (I/O 분리 규칙 위반) | 재연결·전달·끊긴 연결 버리기를 `delivery.flush()`로 분리하고, 가짜 연결로 세 경우를 테스트 (e37a4c1) |
+| 2026-12-08 | Claude Code | 세션 시작 PR 상태 hook (Codex 리뷰로 발견, [PR #3](https://github.com/pyosjung/Mini-SDF/pull/3) P2) | `gh api --paginate`는 페이지마다 JSON 배열을 이어서 출력하는데 하나의 JSON으로 읽어, 댓글이 여러 페이지가 되면 파싱 오류로 PR 상태가 전부 사라짐 (예외를 조용히 삼키는 구조라 드러나지 않음) | 페이지별로 읽어 합치는 `parse_pages()`와 여러 페이지 응답 테스트 추가 (ba870bd) |
 
 ## 작성 요령
 - 프롬프트 원문보다 **무엇을 요청했고, 어디가 틀렸고, 어떻게 확인했는지**를 쓴다.
