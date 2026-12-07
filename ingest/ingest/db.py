@@ -34,13 +34,19 @@ def telemetry_row(p: dict) -> tuple:
 
 
 def write_batch(conn: psycopg.Connection, telemetry: list[dict], alarms: Iterable[Alarm]) -> None:
+    """Write one batch in a single transaction. Rows already stored (same unique key) are skipped,
+    so replaying a spooled batch never creates duplicates."""
+    cols = ", ".join(TELEMETRY_COLUMNS)
     with conn.transaction(), conn.cursor() as cur:
         if telemetry:
-            with cur.copy(f"COPY telemetry ({', '.join(TELEMETRY_COLUMNS)}) FROM STDIN") as copy:
+            # COPY cannot skip conflicts, so load into a temp table first.
+            cur.execute("CREATE TEMP TABLE telemetry_in (LIKE telemetry) ON COMMIT DROP")
+            with cur.copy(f"COPY telemetry_in ({cols}) FROM STDIN") as copy:
                 for p in telemetry:
                     copy.write_row(telemetry_row(p))
+            cur.execute(f"INSERT INTO telemetry ({cols}) SELECT {cols} FROM telemetry_in ON CONFLICT DO NOTHING")
         cur.executemany(
             "INSERT INTO alarm (ts, equipment_code, level, rule, message, value) "
-            "VALUES (%s, %s, %s, %s, %s, %s)",
+            "VALUES (%s, %s, %s, %s, %s, %s) ON CONFLICT DO NOTHING",
             [(a.ts, a.equipment, a.level, a.rule, a.message, a.value) for a in alarms],
         )

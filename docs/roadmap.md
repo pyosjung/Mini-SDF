@@ -63,4 +63,5 @@
 - 데이터/AI: Kafka 스트리밍, 잔여수명(RUL) 예측, 고장보고서 RAG
 - 디지털트윈: SimPy 라인 시뮬레이션(what-if), Three.js 3D 상태 뷰
 - 공통: Kubernetes(kind) 배포, Prometheus/Grafana 모니터링
+- 공통(무손실 수집): QoS 1 + persistent session + manual ack — ingest가 죽어도 수신 큐 데이터까지 보존 (현재는 spool로 DB 장애만 대비)
 - 공통(고가용성): MQTT 브로커 클러스터(EMQX 등, Mosquitto는 클러스터 미지원)로 이중화 — 브로커 1대 장애 시에도 수집 유지

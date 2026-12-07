@@ -46,7 +46,8 @@ CREATE TABLE telemetry (
     ng_total       INT
 );
 SELECT create_hypertable('telemetry', 'ts');
-CREATE INDEX telemetry_equipment_ts_idx ON telemetry (equipment_code, ts DESC);
+-- 고유 인덱스: ingest가 spool을 다시 저장할 때 중복을 막는다 (docs/spec.md §3)
+CREATE UNIQUE INDEX telemetry_equipment_ts_idx ON telemetry (equipment_code, ts DESC);
 
 -- ===== 이벤트 =====
 CREATE TABLE alarm (
@@ -60,6 +61,7 @@ CREATE TABLE alarm (
     acknowledged   BOOLEAN     NOT NULL DEFAULT FALSE
 );
 CREATE INDEX alarm_ts_idx ON alarm (ts DESC);
+CREATE UNIQUE INDEX alarm_equipment_rule_ts_idx ON alarm (equipment_code, rule, ts);
 
 -- ===== MES (2주차에 API 구현) =====
 CREATE TABLE production_plan (

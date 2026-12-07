@@ -36,6 +36,10 @@ services:
     environment:
       MQTT_HOST: mqtt
       DATABASE_URL: postgresql://${POSTGRES_USER:-sdf}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-sdf}
+      INGEST_SPOOL_DIR: /data/spool
+      INGEST_SPOOL_MAX_MB: ${INGEST_SPOOL_MAX_MB:-500}
+    volumes:
+      - ingest-spool:/data/spool
     depends_on:
       mqtt:
         condition: service_started
@@ -44,3 +48,4 @@ services:
 
 volumes:
   dbdata:
+  ingest-spool:

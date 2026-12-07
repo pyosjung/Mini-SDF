@@ -1,0 +1,107 @@
+from datetime import datetime, timedelta, timezone
+
+from ingest.delivery import deliver
+from ingest.spool import Spool, encode_batch
+
+T0 = datetime(2026, 12, 8, tzinfo=timezone.utc)
+
+
+class DownError(Exception):
+    """Stands in for a connection error (retryable)."""
+
+
+class BadDataError(Exception):
+    """Stands in for a constraint violation (never succeeds)."""
+
+
+def row(seq):
+    return {"ts": f"2026-12-08T00:00:{seq:02d}+00:00", "equipment": "ASSY-02", "status": "RUN", "seq": seq}
+
+
+class FakeDB:
+    def __init__(self, fail_with=None):
+        self.rows = []
+        self.fail_with = fail_with
+
+    def write(self, telemetry, alarms):
+        if self.fail_with:
+            raise self.fail_with
+        self.rows += [p["seq"] for p in telemetry]
+
+
+def run(db, spool, batch, write=True):
+    return deliver(
+        db.write if write else None,
+        spool,
+        batch,
+        [],
+        errors=(DownError, BadDataError),
+        is_retryable=lambda e: isinstance(e, DownError),
+    )
+
+
+def test_healthy_db_writes_directly(tmp_path):
+    db, spool = FakeDB(), Spool(tmp_path, 10_000)
+    r = run(db, spool, [row(1)])
+    assert r.written and db.rows == [1] and spool.oldest() is None
+
+
+def test_db_down_spools_then_replays_in_order(tmp_path):
+    db, spool = FakeDB(fail_with=DownError()), Spool(tmp_path, 10_000)
+    r = run(db, spool, [row(1)])
+    assert not r.written and r.spooled_rows == 1
+    run(db, spool, [row(2)])
+    assert len(spool.files()) == 2
+
+    db.fail_with = None
+    r = run(db, spool, [row(3)])
+    assert db.rows == [1, 2, 3]
+    assert r.replayed_rows == 2 and r.written
+    assert spool.oldest() is None
+
+
+def test_no_connection_spools_without_writing(tmp_path):
+    db, spool = FakeDB(), Spool(tmp_path, 10_000)
+    r = run(db, spool, [row(1)], write=False)
+    assert r.spooled_rows == 1 and db.rows == []
+
+
+def test_new_batch_waits_behind_spool_when_replay_fails(tmp_path):
+    spool = Spool(tmp_path, 10_000)
+    spool.put(encode_batch([row(1)], []), now=T0)
+    db = FakeDB(fail_with=DownError())
+    r = run(db, spool, [row(2)])
+    assert not r.written and len(spool.files()) == 2
+
+
+def test_bad_spooled_batch_is_quarantined_and_does_not_block(tmp_path):
+    spool = Spool(tmp_path, 10_000)
+    spool.put(encode_batch([row(1)], []), now=T0)
+    spool.put(encode_batch([row(2)], []), now=T0 + timedelta(seconds=1))
+
+    calls = []
+
+    def write(telemetry, alarms):
+        calls.append(telemetry[0]["seq"])
+        if telemetry[0]["seq"] == 1:
+            raise BadDataError()
+
+    r = deliver(write, spool, [row(3)], [], errors=(BadDataError,), is_retryable=lambda e: False)
+    assert calls == [1, 2, 3]
+    assert len(r.quarantined) == 1 and r.written
+    assert spool.oldest() is None
+
+
+def test_bad_new_batch_is_kept_as_failed_file(tmp_path):
+    db, spool = FakeDB(fail_with=BadDataError()), Spool(tmp_path, 10_000)
+    r = run(db, spool, [row(1)])
+    assert not r.written and r.spooled_rows == 0
+    assert r.quarantined[0].name.endswith(".failed")
+    assert spool.oldest() is None
+
+
+def test_empty_batch_only_replays(tmp_path):
+    db, spool = FakeDB(), Spool(tmp_path, 10_000)
+    spool.put(encode_batch([row(1)], []), now=T0)
+    r = run(db, spool, [])
+    assert r.replayed_rows == 1 and not r.written and db.rows == [1]
