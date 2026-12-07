@@ -105,3 +105,15 @@ def test_empty_batch_only_replays(tmp_path):
     spool.put(encode_batch([row(1)], []), now=T0)
     r = run(db, spool, [])
     assert r.replayed_rows == 1 and not r.written and db.rows == [1]
+
+
+class FullDiskSpool(Spool):
+    def put(self, text, now=None, failed=False):
+        raise OSError(28, "No space left on device")
+
+
+def test_full_disk_loses_batch_but_does_not_raise(tmp_path):
+    db, spool = FakeDB(fail_with=DownError()), FullDiskSpool(tmp_path, 10_000)
+    r = run(db, spool, [row(1), row(2)])
+    assert r.lost_rows == 2 and r.spooled_rows == 0
+    assert isinstance(r.spool_error, OSError)

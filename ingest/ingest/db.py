@@ -45,6 +45,9 @@ def write_batch(conn: psycopg.Connection, telemetry: list[dict], alarms: Iterabl
                 for p in telemetry:
                     copy.write_row(telemetry_row(p))
             cur.execute(f"INSERT INTO telemetry ({cols}) SELECT {cols} FROM telemetry_in ON CONFLICT DO NOTHING")
+            # ON COMMIT DROP only fires at the outermost commit; drop now so a second
+            # call inside the same outer transaction (savepoint) can create it again.
+            cur.execute("DROP TABLE telemetry_in")
         cur.executemany(
             "INSERT INTO alarm (ts, equipment_code, level, rule, message, value) "
             "VALUES (%s, %s, %s, %s, %s, %s) ON CONFLICT DO NOTHING",

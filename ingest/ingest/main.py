@@ -153,6 +153,8 @@ def main() -> None:
             log.error("DB write failed, spooled %d rows: %s", r.spooled_rows, r.error or "spool not empty")
         for path in r.dropped_files:
             log.error("spool over limit, dropped %s", path.name)
+        if r.lost_rows:
+            log.error("spool write failed, lost %d rows: %s", r.lost_rows, r.spool_error)
         if r.error is not None and conn is not None and (conn.closed or conn.broken):
             conn = None
         if r.written:

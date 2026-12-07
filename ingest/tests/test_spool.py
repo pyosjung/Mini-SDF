@@ -51,3 +51,19 @@ def test_over_limit_drops_oldest_but_keeps_newest(tmp_path):
     new, dropped = spool.put("c" * 10, now=T0 + timedelta(seconds=2))
     assert dropped == [old]
     assert spool.files() == [mid, new]
+
+
+def test_failed_files_count_toward_limit_and_go_first(tmp_path):
+    spool = Spool(tmp_path, max_bytes=25)
+    bad, _ = spool.put("x" * 10, now=T0, failed=True)
+    good, _ = spool.put("a" * 10, now=T0 + timedelta(seconds=1))
+    new, dropped = spool.put("b" * 10, now=T0 + timedelta(seconds=2))
+    assert dropped == [bad]  # quarantined batch dropped before replayable ones
+    assert spool.files() == [good, new]
+
+
+def test_repeated_failed_batches_stay_bounded(tmp_path):
+    spool = Spool(tmp_path, max_bytes=25)
+    for i in range(10):
+        spool.put("x" * 10, now=T0 + timedelta(seconds=i), failed=True)
+    assert sum(f.stat().st_size for f in spool.failed_files()) <= 25

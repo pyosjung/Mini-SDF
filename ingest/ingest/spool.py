@@ -67,10 +67,14 @@ class Spool:
         if failed:
             name += FAILED_SUFFIX
         tmp = self.dir / (name + ".tmp")
-        tmp.write_text(text, encoding="utf-8")
+        try:
+            tmp.write_text(text, encoding="utf-8")
+        except OSError:
+            tmp.unlink(missing_ok=True)  # e.g. disk full: leave no partial file behind
+            raise
         path = self.dir / name
         os.replace(tmp, path)
-        return path, ([] if failed else self._enforce_limit())
+        return path, self._enforce_limit(keep=path)
 
     def read(self, path: Path) -> str:
         return path.read_text(encoding="utf-8")
@@ -84,13 +88,19 @@ class Spool:
         os.replace(path, target)
         return target
 
-    def _enforce_limit(self) -> list[Path]:
-        files = self.files()
-        total = sum(f.stat().st_size for f in files)
+    def failed_files(self) -> list[Path]:
+        """Quarantined batches, oldest first. Never replayed, but count toward max_bytes."""
+        return sorted(self.dir.glob(f"*{SUFFIX}{FAILED_SUFFIX}"))
+
+    def _enforce_limit(self, keep: Path) -> list[Path]:
+        """Drop files until the spool fits max_bytes: quarantined batches first (they can
+        never be written), then the oldest replayable ones. `keep` (the batch just stored)
+        is never dropped, even if it alone exceeds the limit."""
+        candidates = [f for f in self.failed_files() + self.files() if f != keep]
+        total = sum(f.stat().st_size for f in candidates) + keep.stat().st_size
         dropped = []
-        # Always keep the newest batch, even if it alone exceeds the limit.
-        while total > self.max_bytes and len(files) > 1:
-            victim = files.pop(0)
+        while total > self.max_bytes and candidates:
+            victim = candidates.pop(0)
             total -= victim.stat().st_size
             self.remove(victim)
             dropped.append(victim)

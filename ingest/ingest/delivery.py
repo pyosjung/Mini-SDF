@@ -23,7 +23,9 @@ class DeliveryResult:
     quarantined: list[Path] = field(default_factory=list)
     dropped_files: list[Path] = field(default_factory=list)
     bad_lines: int = 0
+    lost_rows: int = 0  # could not be written nor spooled (e.g. disk full)
     error: Exception | None = None
+    spool_error: OSError | None = None
 
 
 def deliver(
@@ -77,10 +79,24 @@ def deliver(
         except errors as e:
             r.error = e
             if not is_retryable(e):
-                r.quarantined.append(spool.put(text, failed=True)[0])
+                _store(spool, text, len(telemetry), r, failed=True)
                 return r
 
-    path, dropped = spool.put(text)
-    r.spooled_rows = len(telemetry)
-    r.dropped_files = dropped
+    _store(spool, text, len(telemetry), r, failed=False)
     return r
+
+
+def _store(spool: Spool, text: str, rows: int, r: DeliveryResult, failed: bool) -> None:
+    """Put a batch in the spool. A full disk must not stop ingestion, so OSError is
+    recorded as lost rows instead of raised."""
+    try:
+        path, dropped = spool.put(text, failed=failed)
+    except OSError as e:
+        r.spool_error = e
+        r.lost_rows += rows
+        return
+    r.dropped_files += dropped
+    if failed:
+        r.quarantined.append(path)
+    else:
+        r.spooled_rows = rows
