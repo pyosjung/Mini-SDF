@@ -175,9 +175,33 @@ def roadmap_pending(text: str) -> list[str]:
     return rows
 
 
-def latest_session(sessions_dir: Path) -> Path | None:
-    files = sorted(sessions_dir.glob("*.md"))
-    return files[-1] if files else None
+def git_added_time(path: Path) -> float | None:
+    """Commit time (epoch) when the file first entered git history; None if untracked."""
+    try:
+        out = subprocess.run(
+            ["git", "log", "--diff-filter=A", "--format=%ct", "--", path.name],
+            cwd=path.parent, capture_output=True, text=True, timeout=10, check=True,
+        ).stdout.split()
+    except (subprocess.SubprocessError, OSError):
+        return None
+    return float(out[-1]) if out else None
+
+
+def latest_session(sessions_dir: Path, added_time=git_added_time) -> Path | None:
+    """Newest session summary: by date prefix, then by when it was added to git.
+
+    Same-day files can't be ordered by name (Korean topics sort unpredictably).
+    Untracked files (just written, not committed yet) count as newest.
+    """
+    files = list(sessions_dir.glob("*.md"))
+    if not files:
+        return None
+
+    def key(f: Path):
+        t = added_time(f)
+        return (f.name[:10], float("inf") if t is None else t)
+
+    return max(files, key=key)
 
 
 def read(path: Path) -> str:

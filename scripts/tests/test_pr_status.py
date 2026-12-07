@@ -5,6 +5,7 @@ from pr_status import (
     briefing,
     classify,
     hook_output,
+    latest_session,
     open_todos,
     parse_pages,
     roadmap_pending,
@@ -122,3 +123,18 @@ def test_briefing_reads_latest_session(tmp_path):
     assert "2026-12-08-b.md" in lines[0]
     assert any("A 하기" in s for s in lines) and not any("옛날 일" in s for s in lines)
     assert any("UNS 전환" in s for s in lines)
+
+
+def test_latest_session_orders_same_day_by_added_time(tmp_path):
+    # 이름순이면 "협업"이 "llm"보다 뒤라 오래된 파일이 뽑히던 문제
+    for name in ("2026-12-07-z.md", "2026-12-08-협업.md", "2026-12-08-llm.md"):
+        (tmp_path / name).write_text("x", encoding="utf-8")
+    added = {"2026-12-07-z.md": 300.0, "2026-12-08-협업.md": 100.0, "2026-12-08-llm.md": 200.0}
+    assert latest_session(tmp_path, lambda f: added[f.name]).name == "2026-12-08-llm.md"
+
+
+def test_latest_session_prefers_uncommitted_file(tmp_path):
+    for name in ("2026-12-08-a.md", "2026-12-08-b.md"):
+        (tmp_path / name).write_text("x", encoding="utf-8")
+    added = {"2026-12-08-a.md": None, "2026-12-08-b.md": 500.0}
+    assert latest_session(tmp_path, lambda f: added[f.name]).name == "2026-12-08-a.md"
