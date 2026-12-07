@@ -57,4 +57,5 @@ ruff check .
 - [docs/decisions.md](docs/decisions.md) — 설계 결정과 이유 (사람이 직접 작성)
 - [docs/ai-log.md](docs/ai-log.md) — AI가 틀린 점과 검증 방법
 - [docs/sessions/](docs/sessions/) — AI와의 대화별 요약 (AI 초안 → 사람 확인)
+- [docs/token-log.md](docs/token-log.md) — 세션별 토큰 사용 기록과 최적화 플레이북 (`python scripts/token_report.py`)
 - [CLAUDE.md](CLAUDE.md) / [AGENTS.md](AGENTS.md) — AI 에이전트 작업 규칙

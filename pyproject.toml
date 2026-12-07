@@ -1,6 +1,6 @@
 [tool.pytest.ini_options]
-pythonpath = ["simulator", "ingest"]
-testpaths = ["simulator/tests", "ingest/tests"]
+pythonpath = ["simulator", "ingest", "scripts"]
+testpaths = ["simulator/tests", "ingest/tests", "scripts/tests"]
 
 [tool.ruff]
 line-length = 110
