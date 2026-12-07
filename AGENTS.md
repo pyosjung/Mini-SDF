@@ -58,7 +58,8 @@
 - 리뷰 기준은 아래 "Code Review Rules"를 따른다.
 - 단위 테스트·ruff는 구현한 AI가 돌리고 결과를 PR 본문에 적는다. 사람이 할 작동 테스트 절차(명령어·기대 결과)도 PR 본문에 적는다.
 - 리뷰 흐름
-  - Claude 구현 PR: PR을 열면 Codex가 GitHub에서 자동 리뷰한다 (Codex cloud 설정, 안 되면 PR 댓글 `@codex review`).
+  - Claude 구현 PR: PR을 열면 **바로 PR 댓글 `@codex review`를 단다** (자동 리뷰가 실행되지 않는 경우가 있어 기다리지 않는다). push로 커밋이 늘 때마다 다시 단다.
+    Codex 리뷰가 최신 커밋에 달리기 전에는 사람에게 "머지 가능"이라고 하지 않는다.
     Claude가 리뷰 댓글을 읽고 같은 브랜치에서 고친 뒤 사람이 머지한다.
   - Codex 구현 PR: Claude가 리뷰한다. 사람이 "PR #n 리뷰해 줘"라고 요청하거나, Claude가 세션 시작 시 열린 PR을 확인한다.
 
