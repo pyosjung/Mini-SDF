@@ -228,7 +228,7 @@ def hook_output(brief: list[str], statuses: list[PrStatus] | None) -> dict:
         "위 내용은 파일 기준이라 낡았을 수 있으니 git log·PR 상태로 이미 끝난 항목은 빼고 말한다. "
         "사용자가 이미 구체적인 작업을 요청했으면 브리핑은 한두 줄로 줄이고 그 작업을 한다. "
         "PR 처리는 AGENTS.md 협업 > 검증의 리뷰 흐름을 따른다: Claude PR의 Codex 지적은 같은 브랜치에서 고치고 "
-        "pytest·ruff 통과 후 push, ai-log 기록, PR 본문 커밋 표 갱신, `@codex review` 재요청. "
+        "pytest·ruff 통과 후 push, PR 본문 커밋 표 갱신, `@codex review` 재요청 (ai-log는 세션 정리 때 모아 기록). "
         "최신 커밋에 지적이 없으면 머지 가능 여부와 근거만 알린다. 머지는 하지 않는다."
     )
     n = "?" if statuses is None else str(len(statuses))
