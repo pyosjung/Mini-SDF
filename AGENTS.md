@@ -1,7 +1,6 @@
 # Mini-SDF — AI 에이전트 작업 규칙
 
-> 이 파일과 `AGENTS.md`는 내용이 같아야 한다. Claude Code는 CLAUDE.md, Codex는 AGENTS.md를 읽는다.
-> 한쪽을 고치면 다른 쪽도 똑같이 고친다.
+> 이 파일이 Claude Code와 Codex 공통 규칙의 유일한 원본이다. `CLAUDE.md`는 이 파일을 불러오기만 한다.
 
 ## 프로젝트
 가상 자동차 조립라인 데이터를 수집해 MES·대시보드·예지보전·자연어 질의까지 연결하는 미니 스마트팩토리.
@@ -19,7 +18,14 @@
 - 계산 로직(물리 모델, Rule 판정 등)은 I/O(MQTT·DB)와 분리해 순수 함수/클래스로 두고 단위 테스트한다.
 - 설정은 환경변수로 받고 기본값을 둔다. 비밀번호를 코드에 하드코딩하지 않는다(`.env`, `.env.example`).
 - 시간은 항상 UTC `datetime` (timezone-aware).
-- 커밋 전 확인: `python -m pytest <module>/tests` 와 `ruff check .` 통과.
+- 커밋 전 확인: `python -m pytest` 와 `ruff check .` 통과.
+
+## 토큰 절약
+- 시작 시 `docs/spec.md`와 작업할 모듈 폴더만 읽는다. 저장소 전체 탐색 금지.
+- `.venv/`, `node_modules/`, `dist/`, lock 파일, 로그는 읽지 않는다. 큰 파일은 검색하거나 필요한 줄만 읽는다.
+- 명령 출력은 짧게: `pytest -q --tb=short`, `ruff check --output-format concise`, 그 외 긴 출력은 `2>&1 | head -c 4000`.
+- 응답은 바뀐 점과 확인 결과만. 작성한 코드를 다시 출력하지 않는다.
+- 기능 1개가 끝나면 커밋하고 `docs/spec.md` 모듈 상태표를 갱신한다 (다음 세션이 대화 기록 없이 이어가도록).
 
 ## 협업
 - 작업 단위 = 모듈 1개 또는 기능 1개. 브랜치 `feat/<module>-<기능>`.
