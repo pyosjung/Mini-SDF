@@ -15,6 +15,10 @@ AI(Claude Code, Codex)와 함께 작업하며 생긴 판단과 수정 기록. �
 | 2026-12-08 | Claude Code | ingest spool 재전송 (Codex 리뷰로 발견, PR #1 2차 P2) | 묶음마다 `spool.oldest()`로 폴더 전체를 다시 읽어, 파일 3만 개에서 50묶음 처리에 18.7초(Codex 재현). 1초 주기 루프가 멈춤 | 호출당 목록을 한 번만 읽고 앞에서부터 처리. 목록 1회·순서 유지 테스트 추가 (e67ea01) |
 | 2026-12-08 | Claude Code | ingest DB 재연결 (Codex 리뷰로 발견, PR #1 3차 P1) | 기동 시 DB 미연결·연결 단절·복구를 판단하는 코드가 main 루프 안에 MQTT·DB 코드와 섞여 있어 테스트가 없음 (I/O 분리 규칙 위반) | 재연결·전달·끊긴 연결 버리기를 `delivery.flush()`로 분리하고, 가짜 연결로 세 경우를 테스트 (e37a4c1) |
 | 2026-12-08 | Claude Code | 세션 시작 PR 상태 hook (Codex 리뷰로 발견, [PR #3](https://github.com/pyosjung/Mini-SDF/pull/3) P2) | `gh api --paginate`는 페이지마다 JSON 배열을 이어서 출력하는데 하나의 JSON으로 읽어, 댓글이 여러 페이지가 되면 파싱 오류로 PR 상태가 전부 사라짐 (예외를 조용히 삼키는 구조라 드러나지 않음) | 페이지별로 읽어 합치는 `parse_pages()`와 여러 페이지 응답 테스트 추가 (ba870bd) |
+| 2026-12-08 | Claude Code | 프로젝트 설명서 `docs/overview.md` (Codex 그림 작업 중 발견, [PR #6](https://github.com/pyosjung/Mini-SDF/pull/6)) | LWT를 "설비가 끊기면"처럼 설비 단위로 설명함(실제는 MQTT 클라이언트 단위). 고장까지 "약 3분"이 기본 `SIM_SPEED=10` 기준이라는 조건을 빠뜨림 | PR #6 머지 후 본문 수정 예정 |
+| 2026-12-08 | Claude Code | 플러그인 설치 안내 | VS Code 확장 채팅창에서 `/plugin` 명령을 입력하라고 안내했으나 이 환경에서는 지원되지 않음 (사용자가 실행해 보고 발견) | 터미널의 `claude plugin marketplace add`·`claude plugin install` 명령으로 다시 안내 |
+| 2026-12-08 | Codex | 그림 작업 커밋 (Claude가 push 전 발견, PR #6) | 실행 환경 제한으로 임시 복사본에 커밋하면서 저장소 git 설정이 빠져 작성자가 개인 이메일로 들어감. 공개 저장소라 push하면 노출됨 | push 전에 작성자만 noreply 주소로 바꿈(`--amend --reset-author`), 내용은 그대로. 위임 절차에 확인 단계로 추가 제안 |
+| 2026-12-08 | Claude Code | 세션 시작 브리핑 hook (세션 요약을 쓰다 직접 실행해 보고 발견) | 요약 본문에 '다음 할 일'이라는 말이 먼저 나오면 그 줄을 제목으로 잡아 다음 할 일이 비어 나옴. 같은 날짜 세션 파일은 이름순이라 한글 주제에 따라 최신 파일이 뒤로 밀릴 수 있음 | 제목 줄만 인정하도록 고치고 회귀 테스트 추가 (aa494bb). 파일 이름순 문제는 이번 세션 파일 이름으로 피했고, 같은 날 세션이 늘면 번호 붙이기 검토 |
 
 ## 작성 요령
 - 프롬프트 원문보다 **무엇을 요청했고, 어디가 틀렸고, 어떻게 확인했는지**를 쓴다.
