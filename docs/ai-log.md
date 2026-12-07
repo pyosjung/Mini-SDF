@@ -9,6 +9,10 @@ AI(Claude Code, Codex)와 함께 작업하며 생긴 판단과 수정 기록. �
 | 2026-12-08 | Claude Code | 진동 알람 기준 7.1/11.2 | AI가 고른 값이 ISO 10816의 서로 다른 기계 등급 값을 섞었을 가능성. 근거를 설명하다 드러남, 표준 원문은 미확인 | D-3 '검토 중'으로 기록, 해당 작업 때 사람이 표준 확인 후 재검토 |
 | 2026-12-08 | Claude Code | MQTT 선택 이유 설명 | "가볍다"를 우리 규모의 성능 이점처럼 설명. 사용자가 의미를 질문 | 설비 8대에서는 성능 차이가 크지 않고 현장 구조를 따른 선택이라고 정정, D-1에 반영 |
 | 2026-12-08 | Claude Code | 작업 흐름 | 로드맵 변경을 PR 없이 main에 직접 커밋함 (push 전) | 로컬 main을 origin/main으로 되돌리고 커밋은 기능 브랜치 PR로 보냄. AGENTS.md에 main 직접 커밋 금지 추가 |
+| 2026-12-08 | Claude Code | ingest DB 저장 (Codex 리뷰로 발견, [PR #1](https://github.com/pyosjung/Mini-SDF/pull/1) 1차 P1) | 실제 DB에 쓰는 `write_batch`(임시 테이블 + `ON CONFLICT`)에 테스트가 없음. 가짜 DB 테스트만으로는 중복 방지·롤백을 확인할 수 없음 | 실제 TimescaleDB로 재전송 중복 없음·연속 배치·FK 위반 시 전체 롤백을 확인하는 `test_db.py` 추가. 같은 트랜잭션에서 다시 부르면 임시 테이블이 남는 문제도 함께 수정 (2efdcd6) |
+| 2026-12-08 | Claude Code | ingest spool 용량 (Codex 리뷰로 발견, PR #1 1차 P2) | 격리한 `.failed` 파일이 용량 제한에서 빠져 계속 쌓일 수 있고, 디스크가 가득 차 spool 쓰기가 실패하면 ingest가 죽음 | `.failed`도 제한에 포함해 먼저 삭제, spool 쓰기 실패는 `lost_rows`로 기록하고 계속 동작. 단위 테스트 추가 (2efdcd6) |
+| 2026-12-08 | Claude Code | ingest 기동 (Codex 리뷰로 발견, PR #1 2차 P2) | 기동 시 DB가 꺼져 있으면 `connect_db`가 무한 대기해 데이터가 메모리 큐에만 쌓임. 그 사이 재시작하면 전부 유실 (D-7 위반) | 기동 때도 한 번만 연결을 시도하고 실패하면 spool에 보관하며 재연결. spec.md에 동작 명시 (e67ea01) |
+| 2026-12-08 | Claude Code | ingest spool 재전송 (Codex 리뷰로 발견, PR #1 2차 P2) | 묶음마다 `spool.oldest()`로 폴더 전체를 다시 읽어, 파일 3만 개에서 50묶음 처리에 18.7초(Codex 재현). 1초 주기 루프가 멈춤 | 호출당 목록을 한 번만 읽고 앞에서부터 처리. 목록 1회·순서 유지 테스트 추가 (e67ea01) |
 
 ## 작성 요령
 - 프롬프트 원문보다 **무엇을 요청했고, 어디가 틀렸고, 어떻게 확인했는지**를 쓴다.
