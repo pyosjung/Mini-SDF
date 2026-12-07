@@ -82,3 +82,4 @@ MES CRUD는 spec에 테이블만 있고 API 형식(URL·요청/응답)은 아직
 - 공통: Kubernetes(kind) 배포, Prometheus/Grafana 모니터링
 - 공통(무손실 수집): QoS 1 + persistent session + manual ack — ingest가 죽어도 수신 큐 데이터까지 보존 (현재는 spool로 DB 장애만 대비)
 - 공통(고가용성): MQTT 브로커 클러스터(EMQX 등, Mosquitto는 클러스터 미지원)로 이중화 — 브로커 1대 장애 시에도 수집 유지
+- 개발 도구(AI 협업): herdr(터미널에서 여러 AI 에이전트를 나란히 띄우고 상태 표시) — Codex가 로컬에서 단순 구현을 맡아 Claude와 동시에 작업할 때 도입 검토. git worktree로 작업 폴더를 나누고, 상태 확인 용도로만 쓴다(에이전트끼리 직접 지시는 쓰지 않음, 설계 결정·머지는 사람). Windows는 일부 기능이 Linux·macOS와 다름
