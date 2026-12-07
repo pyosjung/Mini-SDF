@@ -1,5 +1,7 @@
 # 작업 메모: overview 그림 그리기 [단순] — 담당 Codex
 
+> 결과: [PR #6](https://github.com/pyosjung/Mini-SDF/pull/6) (codex-plugin-cc로 위임)
+
 > Claude가 작성한 Codex 작업 메모 (AGENTS.md 협업 > 맥락 전달). 설계 대화를 못 본 상태에서도 이 메모만으로 작업할 수 있어야 한다.
 
 ## 목표
