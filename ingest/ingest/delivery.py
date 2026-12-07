@@ -89,6 +89,36 @@ def deliver(
     return r
 
 
+def usable(conn) -> bool:
+    """A connection can be written to (psycopg: not closed and not broken)."""
+    return conn is not None and not conn.closed and not conn.broken
+
+
+def flush(
+    conn,
+    connect: Callable[[], object],
+    write_with: Callable[[object], Writer],
+    spool: Spool,
+    telemetry: list[dict],
+    alarms: list[Alarm],
+    errors: tuple[type[Exception], ...],
+    is_retryable: Callable[[Exception], bool],
+):
+    """One loop step: reconnect once if needed, deliver, and drop a connection that died.
+
+    `connect` returns a connection or None (no blocking), `write_with(conn)` builds the
+    writer. Returns (connection to keep, DeliveryResult). With no connection the batch goes
+    to the spool, so startup with the DB down and a mid-run outage take the same path.
+    """
+    if not usable(conn):
+        conn = connect()
+    writer = write_with(conn) if conn is not None else None
+    r = deliver(writer, spool, telemetry, alarms, errors=errors, is_retryable=is_retryable)
+    if r.error is not None and conn is not None and not usable(conn):
+        conn = None  # reconnect on the next step
+    return conn, r
+
+
 def _store(spool: Spool, text: str, rows: int, r: DeliveryResult, failed: bool) -> None:
     """Put a batch in the spool. A full disk must not stop ingestion, so OSError is
     recorded as lost rows instead of raised."""

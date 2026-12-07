@@ -1,6 +1,6 @@
 from datetime import datetime, timedelta, timezone
 
-from ingest.delivery import deliver
+from ingest.delivery import deliver, flush
 from ingest.spool import Spool, encode_batch
 
 T0 = datetime(2026, 12, 8, tzinfo=timezone.utc)
@@ -149,3 +149,72 @@ def test_backlog_over_max_replay_keeps_new_batch_behind(tmp_path):
     assert db.rows == [0, 1] and not r.written and r.spooled_rows == 1
     r = deliver(db.write, spool, [], [], errors=(DownError,), is_retryable=lambda e: True, max_replay=2)
     assert db.rows == [0, 1, 2, 9] and spool.oldest() is None
+
+class FakeConn:
+    def __init__(self, db):
+        self.db = db
+        self.closed = False
+        self.broken = False
+
+
+class Network:
+    """Stands in for psycopg.connect + write_batch: `up` decides whether the DB answers."""
+
+    def __init__(self):
+        self.up = False
+        self.db = FakeDB()
+        self.connects = 0
+
+    def connect(self):
+        self.connects += 1
+        return FakeConn(self.db) if self.up else None
+
+    def write_with(self, conn):
+        def write(telemetry, alarms):
+            if not self.up:
+                conn.broken = True
+                raise DownError()
+            self.db.write(telemetry, alarms)
+
+        return write
+
+
+def step(net, conn, spool, batch):
+    return flush(conn, net.connect, net.write_with, spool, batch, [], errors=(DownError,), is_retryable=lambda e: True)
+
+
+def test_startup_with_db_down_spools_then_replays_after_recovery(tmp_path):
+    net, spool = Network(), Spool(tmp_path, 100_000)
+    conn, r = step(net, None, spool, [row(1)])  # DB down at startup
+    assert conn is None and r.spooled_rows == 1 and net.db.rows == []
+    conn, r = step(net, conn, spool, [row(2)])  # still down: one attempt per step, keeps spooling
+    assert conn is None and net.connects == 2 and len(spool.files()) == 2
+
+    net.up = True
+    conn, r = step(net, conn, spool, [row(3)])
+    assert conn is not None and net.db.rows == [1, 2, 3] and r.written
+    assert spool.oldest() is None
+
+
+def test_connection_breaking_mid_run_is_dropped_and_reconnected(tmp_path):
+    net, spool = Network(), Spool(tmp_path, 100_000)
+    net.up = True
+    conn, _ = step(net, None, spool, [row(1)])
+    assert net.connects == 1
+
+    net.up = False  # DB goes away: the write fails and marks the connection broken
+    conn, r = step(net, conn, spool, [row(2)])
+    assert conn is None and r.spooled_rows == 1
+
+    net.up = True
+    conn, r = step(net, conn, spool, [row(3)])
+    assert net.connects == 2  # reconnected once
+    assert net.db.rows == [1, 2, 3] and r.replayed_rows == 1 and r.written
+
+
+def test_healthy_connection_is_reused(tmp_path):
+    net, spool = Network(), Spool(tmp_path, 100_000)
+    net.up = True
+    conn, _ = step(net, None, spool, [row(1)])
+    again, _ = step(net, conn, spool, [row(2)])
+    assert again is conn and net.connects == 1

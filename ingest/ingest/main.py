@@ -18,7 +18,7 @@ import psycopg
 
 from .connection import CONNECTION_PREFIX, connection_payload, parse_connection
 from .db import write_batch
-from .delivery import deliver
+from .delivery import flush
 from .rules import RuleEngine
 from .sequence import SeqTracker
 from .spool import Spool
@@ -128,10 +128,16 @@ def main() -> None:
         # No early "spool empty?" check: deliver lists the spool once, and an empty
         # batch with an empty spool returns right away.
 
-        if conn is None or conn.closed or conn.broken:
-            conn = try_connect(dsn)
-        writer = (lambda t, a, c=conn: write_batch(c, t, a)) if conn is not None else None
-        r = deliver(writer, spool, batch, alarms, errors=(psycopg.Error,), is_retryable=is_retryable)
+        conn, r = flush(
+            conn,
+            connect=lambda: try_connect(dsn),
+            write_with=lambda c: lambda rows, alarm_rows: write_batch(c, rows, alarm_rows),
+            spool=spool,
+            telemetry=batch,
+            alarms=alarms,
+            errors=(psycopg.Error,),
+            is_retryable=is_retryable,
+        )
 
         if r.replayed_rows or r.replayed_alarms:
             log.info("replayed %d rows, %d alarms from spool (alarms not published)", r.replayed_rows, r.replayed_alarms)
@@ -145,8 +151,6 @@ def main() -> None:
             log.error("spool over limit, dropped %s", path.name)
         if r.lost_rows:
             log.error("spool write failed, lost %d rows: %s", r.lost_rows, r.spool_error)
-        if r.error is not None and conn is not None and (conn.closed or conn.broken):
-            conn = None
         if r.written:
             for a in alarms:
                 log.info("ALARM %s %s %s value=%s", a.level, a.equipment, a.rule, a.value)
