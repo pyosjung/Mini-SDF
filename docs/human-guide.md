@@ -52,11 +52,10 @@
 - **작업 중**: 결정이 필요하면 AI가 묻는다. 이해 안 되는 설명은 바로 되묻는다. (되물어서 AI 오류를 잡은 사례가 `docs/ai-log.md`에 있다)
 - **끝**: "세션 정리해 줘"라고 하면 세션 요약·토큰 기록을 남긴다.
 
-## 지금 내가 할 일 (2026-12-08 기준)
-- [ ] 다음 세션 시작 시 "설계 점검해 줘" → Codex 기획·설계 전체 점검 결과 보고 결정 (`docs/tasks/codex-design-audit.md`)
-- [ ] 설계 점검 후 "위키 설계 PR 열어 줘" → LLM 위키 설계 PR 검토 (제안 내용: `docs/sessions/2026-12-08-llm-위키-검토.md`)
-- [ ] Obsidian 설치 후 `docs/` 폴더를 볼트로 열기, 설정에서 "Use [[Wikilinks]]" 끄기 (구현 PR 머지 후)
-- [ ] Codex 인포그래픽 PR: 라이트·다크 모드에서 대표 이미지·SVG 그림 확인 후 머지
+## 지금 내가 할 일 (2026-12-08 세션 종료 기준)
+- [ ] 이 세션 기록 PR 확인 후 머지
+- [ ] 다음 세션 시작 시 "설계 점검해 줘" → Codex 기획·설계 전체 점검 결과 보고 결정 (`docs/tasks/codex-design-audit.md`, LLM 위키 계획 포함)
+- [ ] LLM 위키 설계 PR 검토·결정 (`docs/sessions/2026-12-08-llm-위키-검토.md`)
 - [ ] D-3 진동 알람 기준 7.1/11.2 mm/s: ISO 10816 원문을 확인하고 확정 여부 결정 (지금 '검토 중')
 - [ ] `simulator/simulator/equipment.py`, `ingest/ingest/rules.py` 직접 읽어 보기
 - [ ] UNS 토픽 전환 시작 결정 (설계 PR을 먼저 열어 Codex 검증 후 구현)
