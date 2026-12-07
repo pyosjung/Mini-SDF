@@ -1,7 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="960" height="510" viewBox="0 0 960 510" role="img" aria-labelledby="heading description">
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="536" viewBox="0 0 1000 536" role="img" aria-labelledby="heading description">
   <title id="heading">고장 주입 후 진동 변화</title>
   <desc id="description">실제 시간에 따른 진동 개념도. 정상 진동은 1.4~2.5 mm/s, WARN은 7.1 초과, CRITICAL은 11.2 초과다. SIM_SPEED=10에서 약 3분 뒤 진동이 약 13 mm/s에 이르면 설비가 DOWN 상태로 멈춘다. 예정된 PHM의 감지 목표는 WARN 진입 전이다.</desc>
-  <rect width="960" height="510" rx="16" fill="#FFFFFF"/>
+  <rect width="1000" height="536" rx="16" fill="#FFFFFF"/>
   <g font-family="Pretendard, 'Noto Sans KR', 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif" font-size="15" fill="#1F3A5F">
     <text x="36" y="50" font-size="22" font-weight="700">고장 주입 후 진동 변화</text>
     <text x="120" y="106" font-weight="700">진동 (mm/s)</text>
@@ -47,9 +47,9 @@
 
     <path d="M36 473h29" stroke="#8A94A6" stroke-width="2"/>
     <text x="74" y="478" font-size="14">WARN·CRITICAL 기준선</text>
-    <path d="M269 473h29" stroke="#1F3A5F" stroke-width="3"/>
-    <text x="307" y="478" font-size="14">진동</text>
-    <text x="369" y="478" font-size="14">기본 설정 SIM_SPEED=10</text>
-    <text x="924" y="478" text-anchor="end" font-size="14">개념도 · 진동 곡선 모양과 중간 지점의 간격은 개념적으로 표현</text>
+    <path d="M293 473h29" stroke="#1F3A5F" stroke-width="3"/>
+    <text x="331" y="478" font-size="14">진동</text>
+    <text x="410" y="478" font-size="14">기본 설정 SIM_SPEED=10</text>
+    <text x="964" y="504" text-anchor="end" font-size="14">개념도 · 진동 곡선 모양과 중간 지점의 간격은 개념적으로 표현</text>
   </g>
 </svg>
