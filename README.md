@@ -28,6 +28,25 @@
                                          [mes-api(Spring)] [dashboard] [phm] [brain]
 ```
 
+```mermaid
+flowchart LR
+    simulator["가상 설비<br/>simulator"] -->|MQTT| broker["MQTT 브로커<br/>Mosquitto"]
+    broker --> ingest["수집 · Rule 알람<br/>ingest"]
+    ingest --> db[("TimescaleDB")]
+    ingest -->|알람 발행| alarms["factory/alarms"]
+
+    opc["가상 설비의 OPC UA 서버<br/>(예정)"] -.->|OPC UA| gateway["gateway"]
+    gateway -.->|MQTT · UNS| broker
+    db -.- mes["생산관리<br/>mes-api"]
+    db -.- phm["이상 탐지<br/>phm"]
+    db -.- brain["자연어 질의<br/>brain"]
+    alarms -.-> dashboard["실시간 상황판<br/>dashboard"]
+    db -.- dashboard
+
+    classDef planned fill:#eaeef2,stroke:#6e7781,color:#24292f,stroke-dasharray:5 3
+    class opc,gateway,mes,phm,brain,dashboard planned
+```
+
 ## 실행
 
 ```bash
@@ -52,6 +71,7 @@ ruff check .
 ```
 
 ## 문서
+- [docs/overview.md](docs/overview.md) — 처음 보는 사람을 위한 그림 설명서
 - [docs/roadmap.md](docs/roadmap.md) — 확정 기획: 대상 직무, 기술 스택, MVP 범위, 일정, 확장 트랙
 - [docs/spec.md](docs/spec.md) — 토픽, payload, Rule, 스키마 (모든 모듈의 공통 계약)
 - [docs/decisions.md](docs/decisions.md) — 설계 결정과 이유 (사람이 직접 작성)
