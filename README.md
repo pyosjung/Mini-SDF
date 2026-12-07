@@ -32,24 +32,7 @@
                                          [mes-api(Spring)] [dashboard] [phm] [brain]
 ```
 
-```mermaid
-flowchart LR
-    simulator["가상 설비<br/>simulator"] -->|MQTT| broker["MQTT 브로커<br/>Mosquitto"]
-    broker --> ingest["수집 · Rule 알람<br/>ingest"]
-    ingest --> db[("TimescaleDB")]
-    ingest -->|알람 발행| alarms["factory/alarms"]
-
-    opc["가상 설비의 OPC UA 서버<br/>(예정)"] -.->|OPC UA| gateway["gateway"]
-    gateway -.->|MQTT · UNS| broker
-    db -.- mes["생산관리<br/>mes-api"]
-    db -.- phm["이상 탐지<br/>phm"]
-    db -.- brain["자연어 질의<br/>brain"]
-    alarms -.-> dashboard["실시간 상황판<br/>dashboard"]
-    db -.- dashboard
-
-    classDef planned fill:#eaeef2,stroke:#6e7781,color:#24292f,stroke-dasharray:5 3
-    class opc,gateway,mes,phm,brain,dashboard planned
-```
+![전체 구성도. 구현된 MQTT 수집 경로와 예정된 모듈](docs/images/fig1-architecture.svg)
 
 ## 실행
 

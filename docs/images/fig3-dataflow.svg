@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="368" viewBox="0 0 960 368" role="img" aria-labelledby="heading description">
+  <title id="heading">데이터 수집과 알람 흐름</title>
+  <desc id="description">설비에서 1초 주기로 전송한 계측값을 브로커가 ingest로 전달한다. ingest는 알람을 판정하고 TimescaleDB에 1초 묶음으로 저장하며, 발생한 알람은 MQTT로도 발행한다.</desc>
+  <defs>
+    <marker id="flow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto" markerUnits="userSpaceOnUse">
+      <path d="M0 0l8 4-8 4z" fill="#1A9E8F"/>
+    </marker>
+    <marker id="alarm" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto" markerUnits="userSpaceOnUse">
+      <path d="M0 0l8 4-8 4z" fill="#E8833A"/>
+    </marker>
+  </defs>
+  <rect width="960" height="368" rx="16" fill="#FFFFFF"/>
+  <g font-family="Pretendard, 'Noto Sans KR', 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif" font-size="15" fill="#1F3A5F">
+    <text x="36" y="50" font-size="22" font-weight="700">데이터 수집과 알람 흐름</text>
+    <text x="36" y="77">설비별 계측값이 MQTT를 거쳐 TimescaleDB에 쌓인다.</text>
+
+    <g fill="none" stroke="#1A9E8F" stroke-width="2.5" marker-end="url(#flow)">
+      <path d="M240 181h23"/>
+      <path d="M468 181h23"/>
+      <path d="M696 181h23"/>
+    </g>
+    <g fill="none" stroke="#E8833A" stroke-width="2.5" marker-end="url(#alarm)">
+      <path d="M594 242v29"/>
+      <path d="M366 272v-29"/>
+    </g>
+
+    <g fill="#F4F6FA" stroke="#1F3A5F" stroke-width="1.5">
+      <rect x="36" y="112" width="204" height="130" rx="12"/>
+      <rect x="264" y="112" width="204" height="130" rx="12"/>
+      <rect x="492" y="112" width="204" height="130" rx="12"/>
+      <rect x="720" y="112" width="204" height="130" rx="12"/>
+    </g>
+    <g fill="none" stroke="#1A9E8F" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M53 147h7l4-9 6 16 5-7h7"/>
+      <circle cx="294" cy="145" r="4"/>
+      <path d="M294 141v-7m0 15v7m-4-11h-7m15 0h7"/>
+      <rect x="511" y="134" width="20" height="22" rx="3"/>
+      <path d="m516 145 3 3 7-7"/>
+      <path d="M740 138v14c0 6 23 6 23 0v-14m-23 7c0 6 23 6 23 0"/>
+      <ellipse cx="751.5" cy="138" rx="11.5" ry="4" fill="#FFFFFF"/>
+    </g>
+    <g font-size="16" font-weight="700">
+      <text x="55" y="180">설비 (simulator)</text>
+      <text x="283" y="180">브로커 (Mosquitto)</text>
+      <text x="511" y="180">ingest</text>
+      <text x="739" y="180">TimescaleDB</text>
+    </g>
+    <g font-size="14">
+      <text x="55" y="206">1초 주기로 telemetry 발행</text>
+      <text x="55" y="226">설비별 순번 seq 포함</text>
+      <text x="283" y="206">telemetry 전달</text>
+      <text x="511" y="206">Rule로 알람 여부 판정</text>
+      <text x="739" y="206">1초 묶음 저장</text>
+      <text x="739" y="226">계측값 · 발생한 알람</text>
+    </g>
+
+    <rect x="264" y="272" width="432" height="66" rx="12" fill="#F4F6FA" stroke="#E8833A" stroke-width="1.5"/>
+    <path d="M290 312h22l-11-20zm11-13v5m0 4v.4" fill="none" stroke="#E8833A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="328" y="300" font-weight="700">Rule 알람 발생 시</text>
+    <text x="328" y="323">브로커의 factory/alarms에 알람 발행</text>
+  </g>
+</svg>

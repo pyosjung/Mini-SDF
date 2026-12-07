@@ -25,24 +25,7 @@
 | phm | 정비 전문가 | 진동 패턴을 보고 "곧 고장 날 것 같다"를 미리 알림 |
 | brain | 비서 | "어제 제일 많이 멈춘 설비는?"처럼 말로 물으면 장부를 찾아 답함 |
 
-```mermaid
-flowchart LR
-    simulator["가상 설비<br/>simulator"] -->|MQTT| broker["MQTT 브로커<br/>Mosquitto"]
-    broker --> ingest["수집 · Rule 알람<br/>ingest"]
-    ingest --> db[("TimescaleDB")]
-    ingest -->|알람 발행| alarms["factory/alarms"]
-
-    opc["가상 설비의 OPC UA 서버<br/>(예정)"] -.->|OPC UA| gateway["gateway"]
-    gateway -.->|MQTT · UNS| broker
-    db -.- mes["생산관리<br/>mes-api"]
-    db -.- phm["이상 탐지<br/>phm"]
-    db -.- brain["자연어 질의<br/>brain"]
-    alarms -.-> dashboard["실시간 상황판<br/>dashboard"]
-    db -.- dashboard
-
-    classDef planned fill:#eaeef2,stroke:#6e7781,color:#24292f,stroke-dasharray:5 3
-    class opc,gateway,mes,phm,brain,dashboard planned
-```
+![전체 구성도. 구현된 MQTT 수집 경로와 예정된 모듈](images/fig1-architecture.svg)
 
 *실선은 구현 완료, 회색 점선은 예정 부분이다.*
 
@@ -57,17 +40,7 @@ flowchart LR
 
 각 설비는 1초마다 상태(가동·대기·고장), 진동, 전류, 온도, 사이클타임(1대 만드는 데 걸린 시간), 양품·불량 누적 수를 보낸다.
 
-```mermaid
-flowchart TB
-    subgraph line["자동차 조립라인"]
-        direction LR
-        body["차체 (BODY)<br/>BODY-01 · 차체 용접로봇 #1<br/>BODY-02 · 차체 용접로봇 #2<br/>BODY-03 · 실러 도포 로봇"]
-        paint["도장 (PAINT)<br/>PAINT-01 · 도장 로봇 #1<br/>PAINT-02 · 도장 로봇 #2"]
-        assy["의장 (ASSY)<br/>ASSY-01 · 체결 공구 스테이션<br/>ASSY-02 · 도어 장착 로봇<br/>ASSY-03 · 액 주입기"]
-        body --> paint --> assy
-    end
-    line -->|각 설비가 1초마다 전송| telemetry["상태 · 진동 · 전류 · 온도<br/>사이클타임 · 양품/불량 누적 수"]
-```
+![라인 배치. 차체·도장·의장 공정과 설비 8대](images/fig2-line.svg)
 
 *자동차가 차체 → 도장 → 의장 순으로 이동하는 동안 8개 설비가 각각 데이터를 보낸다.*
 
@@ -77,23 +50,7 @@ flowchart TB
 3. ingest가 Rule로 알람 여부를 판단하고, 1초 동안 모은 데이터를 한 번에 DB에 저장한다.
 4. 알람이 생기면 DB에 저장하고 MQTT로도 알린다 (나중에 대시보드가 받음).
 
-```mermaid
-sequenceDiagram
-    participant Equipment as 설비 (simulator)
-    participant Broker as 브로커 (Mosquitto)
-    participant Ingest as ingest
-    participant DB as TimescaleDB
-
-    Equipment->>Broker: telemetry 발행 (설비별 순번 seq 포함)
-    Broker->>Ingest: telemetry 전달
-    Ingest->>Ingest: Rule로 알람 여부 판정
-    alt Rule 알람 발생
-        Ingest->>DB: 1초 묶음 저장 (계측값과 알람)
-        Ingest->>Broker: factory/alarms에 알람 발행
-    else 알람 없음
-        Ingest->>DB: 1초 묶음 저장 (계측값)
-    end
-```
+![데이터 흐름. 1초 주기 전송, Rule 판정, 묶음 저장과 MQTT 알람](images/fig3-dataflow.svg)
 
 *ingest는 Rule을 적용해 계측값과 알람을 모아 저장하고, 실시간 알람을 MQTT로도 알린다.*
 
@@ -110,22 +67,9 @@ sequenceDiagram
 기본 설정(`SIM_SPEED=10`, 시뮬레이션이 실제보다 10배 빠름)에서는 실제 시간으로 약 3분에 걸쳐 진동이 올라간다. 3주차에 만들 PHM의 목표는 **경고 알람보다 먼저** 이상을 알아채는 것이다.
 (경고 기준 7.1/11.2는 진동 표준 ISO 10816을 참고했고, 원문 확인 중이다 — decisions D-3)
 
-```mermaid
----
-config:
-  themeVariables:
-    xyChart:
-      plotColorPalette: '#737b86, #737b86, #2875c7'
----
-xychart-beta
-    x-axis "고장 주입 후 실제 시간" ["고장 주입", "경고 진입", "위험 진입", "정지 (약 3분)"]
-    y-axis "진동 (mm/s)" 0 --> 14
-    line [7.1, 7.1, 7.1, 7.1]
-    line [11.2, 11.2, 11.2, 11.2]
-    line [2.5, 7.1, 11.2, 13]
-```
+![고장 타임라인. 진동 상승, 알람 기준과 PHM 감지 목표 구간](images/fig4-fault.svg)
 
-*회색 선 두 개는 WARN(7.1 mm/s)과 CRITICAL(11.2 mm/s) 기준선이고, 파란 선은 진동을 나타낸다. 진동 곡선의 모양과 중간 지점의 간격은 개념적으로 표현했다. 기본 설정(`SIM_SPEED=10`)에서는 약 3분 뒤 진동이 약 13 mm/s에 이르면 설비가 정지한다. 예정된 PHM의 감지 목표 구간은 고장 주입부터 WARN 진입 전까지다.*
+*회색 선 두 개는 WARN(7.1 mm/s)과 CRITICAL(11.2 mm/s) 기준선이고, 남색 선은 진동을 나타낸다. 진동 곡선의 모양과 중간 지점의 간격은 개념적으로 표현했다. 기본 설정(`SIM_SPEED=10`)에서는 약 3분 뒤 진동이 약 13 mm/s에 이르면 설비가 정지한다. 음영은 예정된 PHM의 감지 목표 구간(고장 주입부터 WARN 진입 전까지)이다.*
 
 ## 6. 데이터를 잃지 않는 장치
 공장 데이터는 한 번 놓치면 다시 만들 수 없다. 그래서 세 가지 장치를 두었다.
@@ -139,23 +83,7 @@ xychart-beta
 남은 한계: ingest 프로그램 자체가 죽으면 아직 저장하지 못한 최대 1초분 데이터는 사라진다 (확장 트랙에서 보완 예정).
 이 동작은 Docker로 직접 장애를 일으켜 확인했다 → [study/docker-test.md](study/docker-test.md)
 
-```mermaid
-flowchart TB
-    subgraph normal["① 정상"]
-        direction LR
-        onlineIngest["ingest"] -->|묶음 저장| onlineDB[("TimescaleDB")]
-    end
-    subgraph stopped["② DB 멈춤"]
-        direction LR
-        offlineIngest["ingest"] -->|DB 저장 실패| offlineSpool["spool 파일"]
-    end
-    subgraph recovered["③ DB 복구"]
-        direction LR
-        queuedSpool["spool 파일"] -->|오래된 묶음부터 다시 저장| restoredDB[("TimescaleDB")]
-        restoredDB -->|저장 성공| deleteFile["해당 파일 삭제"]
-    end
-    normal --> stopped --> recovered
-```
+![DB 장애 시나리오. spool 보관과 복구 후 순서대로 저장](images/fig5-spool.svg)
 
 *DB가 멈추면 수집한 묶음을 파일에 보관하고, 복구하면 오래된 파일부터 처리해 저장에 성공한 파일을 지운다.*
 
@@ -214,18 +142,7 @@ timeline
 - 모든 변경은 PR(변경 요청)로 올리고 **사람만 승인**한다.
 - AI가 틀렸던 점과 어떻게 잡았는지는 [ai-log.md](ai-log.md)에 남긴다.
 
-```mermaid
-flowchart TB
-    decision["사람이 기획·설계 결정"]
-    decision -->|복잡| claude["Claude Code 구현"]
-    decision -->|단순| codex["Codex 구현"]
-    claude --> codexReview["Codex가 PR 리뷰"]
-    codex --> claudeReview["Claude Code가 PR 리뷰"]
-    codexReview --> fix["구현한 AI가 리뷰 지적 수정"]
-    claudeReview --> fix
-    fix --> test["사람이 Docker 작동 테스트"]
-    test --> merge["사람이 PR 머지"]
-```
+![작업 흐름. AI 교차 리뷰와 사람의 Docker 테스트 및 머지](images/fig7-workflow.svg)
 
 *구현을 맡지 않은 AI가 PR을 검토하고, 사람이 Docker 테스트와 머지를 맡는다.*
 

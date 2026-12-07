@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="510" viewBox="0 0 960 510" role="img" aria-labelledby="heading description">
+  <title id="heading">고장 주입 후 진동 변화</title>
+  <desc id="description">실제 시간에 따른 진동 개념도. 정상 진동은 1.4~2.5 mm/s, WARN은 7.1 초과, CRITICAL은 11.2 초과다. SIM_SPEED=10에서 약 3분 뒤 진동이 약 13 mm/s에 이르면 설비가 DOWN 상태로 멈춘다. 예정된 PHM의 감지 목표는 WARN 진입 전이다.</desc>
+  <rect width="960" height="510" rx="16" fill="#FFFFFF"/>
+  <g font-family="Pretendard, 'Noto Sans KR', 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif" font-size="15" fill="#1F3A5F">
+    <text x="36" y="50" font-size="22" font-weight="700">고장 주입 후 진동 변화</text>
+    <text x="120" y="106" font-weight="700">진동 (mm/s)</text>
+
+    <rect x="120" y="126" width="245" height="266" fill="#F4F6FA" stroke="#8A94A6" stroke-width="1.5" stroke-dasharray="5 4"/>
+    <path d="M120 179.2h610m-610 77.9h610" fill="none" stroke="#8A94A6" stroke-width="1.5"/>
+    <path d="M120 126v266h610" fill="none" stroke="#1F3A5F" stroke-width="1.5"/>
+    <path d="M114 126h6m-6 53.2h6m-6 77.9h6m-6 134.9h6M120 392v6m245-6v6m180-6v6m165-6v6" fill="none" stroke="#1F3A5F" stroke-width="1.5"/>
+    <path d="M365 257.1V392m180-212.8V392m165-247V392" fill="none" stroke="#8A94A6" stroke-opacity=".55"/>
+
+    <g text-anchor="end" font-size="14">
+      <text x="106" y="131">14</text>
+      <text x="106" y="184">11.2</text>
+      <text x="106" y="262">7.1</text>
+      <text x="106" y="397">0</text>
+    </g>
+    <text x="137" y="208" font-weight="700">PHM 감지 목표 (예정)</text>
+    <text x="137" y="230" font-size="14">고장 주입부터 WARN 진입 전까지</text>
+    <text x="143" y="305" font-size="14">정상 1.4~2.5 mm/s</text>
+
+    <polyline points="120,344.5 187,341 251,327 312,296 365,257.1 430,225 485,200 545,179.2 600,163 657,152 710,145"
+              fill="none" stroke="#1F3A5F" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round"/>
+    <circle cx="120" cy="344.5" r="4" fill="#1F3A5F"/>
+    <circle cx="365" cy="257.1" r="5" fill="#E8833A" stroke="#FFFFFF" stroke-width="1.5"/>
+    <circle cx="545" cy="179.2" r="5" fill="#D64545" stroke="#FFFFFF" stroke-width="1.5"/>
+    <circle cx="710" cy="145" r="5" fill="#D64545" stroke="#FFFFFF" stroke-width="1.5"/>
+
+    <g font-weight="700">
+      <rect x="747" y="133" width="4" height="14" rx="2" fill="#D64545"/>
+      <text x="761" y="145">정지 약 13 mm/s (DOWN)</text>
+      <rect x="747" y="172" width="4" height="14" rx="2" fill="#D64545"/>
+      <text x="761" y="184">CRITICAL 11.2 초과</text>
+      <rect x="747" y="250" width="4" height="14" rx="2" fill="#E8833A"/>
+      <text x="761" y="262">WARN 7.1 초과</text>
+    </g>
+    <g text-anchor="middle" font-size="14">
+      <text x="120" y="420">고장 주입</text>
+      <text x="365" y="420">WARN 진입</text>
+      <text x="545" y="420">CRITICAL 진입</text>
+      <text x="710" y="420">정지 (약 3분)</text>
+    </g>
+    <text x="425" y="446" text-anchor="middle" font-weight="700">고장 주입 후 실제 시간</text>
+
+    <path d="M36 473h29" stroke="#8A94A6" stroke-width="2"/>
+    <text x="74" y="478" font-size="14">WARN·CRITICAL 기준선</text>
+    <path d="M269 473h29" stroke="#1F3A5F" stroke-width="3"/>
+    <text x="307" y="478" font-size="14">진동</text>
+    <text x="369" y="478" font-size="14">기본 설정 SIM_SPEED=10</text>
+    <text x="924" y="478" text-anchor="end" font-size="14">개념도 · 진동 곡선 모양과 중간 지점의 간격은 개념적으로 표현</text>
+  </g>
+</svg>

@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="565" viewBox="0 0 960 565" role="img" aria-labelledby="heading description">
+  <title id="heading">사람과 AI의 작업 흐름</title>
+  <desc id="description">사람의 설계 결정 후 복잡한 작업은 Claude Code, 단순한 작업은 Codex가 구현한다. 다른 AI의 PR 리뷰를 받고 구현자가 수정한 뒤 사람이 Docker 테스트를 하고 머지한다.</desc>
+  <defs>
+    <marker id="flow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto" markerUnits="userSpaceOnUse">
+      <path d="M0 0l8 4-8 4z" fill="#1A9E8F"/>
+    </marker>
+  </defs>
+  <rect width="960" height="565" rx="16" fill="#FFFFFF"/>
+  <g font-family="Pretendard, 'Noto Sans KR', 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif" font-size="15" fill="#1F3A5F">
+    <text x="36" y="50" font-size="22" font-weight="700">사람과 AI의 작업 흐름</text>
+
+    <g fill="#F4F6FA">
+      <rect x="36" y="176" width="428" height="170" rx="12"/>
+      <rect x="496" y="176" width="428" height="170" rx="12"/>
+    </g>
+    <g fill="none" stroke="#1A9E8F" stroke-width="2.5" marker-end="url(#flow)">
+      <path d="M480 132v21H250v37"/>
+      <path d="M480 153h230v37"/>
+      <path d="M250 247v27"/>
+      <path d="M710 247v27"/>
+      <path d="M480 364v25"/>
+      <path d="M480 446v21H250v14"/>
+      <path d="M408 509h143"/>
+    </g>
+    <path d="M250 330v34h460v-34" fill="none" stroke="#1A9E8F" stroke-width="2.5"/>
+
+    <rect x="322" y="76" width="316" height="56" rx="12" fill="#1F3A5F"/>
+    <g fill="#FFFFFF" stroke="#1F3A5F" stroke-width="1.5">
+      <rect x="92" y="191" width="316" height="56" rx="12"/>
+      <rect x="552" y="191" width="316" height="56" rx="12"/>
+      <rect x="92" y="275" width="316" height="55" rx="12"/>
+      <rect x="552" y="275" width="316" height="55" rx="12"/>
+    </g>
+    <rect x="322" y="390" width="316" height="56" rx="12" fill="#F4F6FA" stroke="#1F3A5F" stroke-width="1.5"/>
+    <rect x="92" y="482" width="316" height="54" rx="12" fill="#1F3A5F"/>
+    <rect x="552" y="482" width="316" height="54" rx="12" fill="#1F3A5F"/>
+
+    <rect x="114" y="206" width="52" height="26" rx="6" fill="#F4F6FA"/>
+    <rect x="574" y="206" width="52" height="26" rx="6" fill="#F4F6FA"/>
+    <g font-size="14" text-anchor="middle" font-weight="700">
+      <text x="140" y="224">복잡</text>
+      <text x="600" y="224">단순</text>
+    </g>
+    <g fill="none" stroke="#1A9E8F" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M134 293h24v14h-10l-5 5v-5h-9zm5 5h14m-14 4h10"/>
+      <path d="M594 293h24v14h-10l-5 5v-5h-9zm5 5h14m-14 4h10"/>
+    </g>
+    <g font-size="16" font-weight="700">
+      <text x="182" y="225">Claude Code 구현</text>
+      <text x="642" y="225">Codex 구현</text>
+      <text x="182" y="308">Codex가 PR 리뷰</text>
+      <text x="642" y="308">Claude Code가 PR 리뷰</text>
+      <text x="480" y="424" text-anchor="middle">구현한 AI가 리뷰 지적 수정</text>
+    </g>
+    <g font-size="16" font-weight="700" text-anchor="middle" fill="#FFFFFF">
+      <text x="480" y="110">사람이 기획·설계 결정</text>
+      <text x="250" y="515">사람이 Docker 작동 테스트</text>
+      <text x="710" y="515">사람이 PR 머지</text>
+    </g>
+  </g>
+</svg>

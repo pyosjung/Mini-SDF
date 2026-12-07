@@ -1,0 +1,79 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="488" viewBox="0 0 960 488" role="img" aria-labelledby="heading description">
+  <title id="heading">DB가 멈췄을 때 데이터 복구</title>
+  <desc id="description">DB 저장에 실패하면 ingest가 데이터를 spool 파일에 보관한다. DB가 복구되면 오래된 묶음부터 다시 저장하고 성공한 파일을 삭제한다. LWT는 프로그램 단위이며 설비 고장은 DOWN으로 전달한다.</desc>
+  <defs>
+    <marker id="flow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto" markerUnits="userSpaceOnUse">
+      <path d="M0 0l8 4-8 4z" fill="#1A9E8F"/>
+    </marker>
+    <marker id="failure" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto" markerUnits="userSpaceOnUse">
+      <path d="M0 0l8 4-8 4z" fill="#D64545"/>
+    </marker>
+  </defs>
+  <rect width="960" height="488" rx="16" fill="#FFFFFF"/>
+  <g font-family="Pretendard, 'Noto Sans KR', 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif" font-size="15" fill="#1F3A5F">
+    <text x="36" y="50" font-size="22" font-weight="700">DB가 멈췄을 때 데이터 복구</text>
+
+    <g fill="#F4F6FA">
+      <rect x="36" y="78" width="888" height="84" rx="12"/>
+      <rect x="36" y="174" width="888" height="84" rx="12"/>
+      <rect x="36" y="270" width="888" height="84" rx="12"/>
+    </g>
+    <g fill="#1A9E8F">
+      <rect x="52" y="96" width="4" height="48" rx="2"/>
+      <rect x="52" y="288" width="4" height="48" rx="2"/>
+    </g>
+    <rect x="52" y="192" width="4" height="48" rx="2" fill="#D64545"/>
+    <g font-size="16" font-weight="700">
+      <text x="68" y="126">정상</text>
+      <text x="68" y="222">DB 멈춤</text>
+      <text x="68" y="318">DB 복구</text>
+    </g>
+
+    <g fill="#FFFFFF" stroke="#1F3A5F" stroke-width="1.4">
+      <rect x="190" y="100" width="160" height="40" rx="9"/>
+      <rect x="510" y="100" width="160" height="40" rx="9"/>
+      <rect x="190" y="196" width="160" height="40" rx="9"/>
+      <rect x="510" y="196" width="160" height="40" rx="9"/>
+      <rect x="190" y="292" width="160" height="40" rx="9"/>
+      <rect x="510" y="292" width="160" height="40" rx="9"/>
+      <rect x="767" y="292" width="140" height="40" rx="9"/>
+    </g>
+    <g fill="none" stroke="#1A9E8F" stroke-width="2.5" marker-end="url(#flow)">
+      <path d="M350 129h159"/>
+      <path d="M350 321h159"/>
+      <path d="M670 321h96"/>
+    </g>
+    <path d="M350 225h159" fill="none" stroke="#D64545" stroke-width="2.5" marker-end="url(#failure)"/>
+
+    <g fill="none" stroke="#1A9E8F" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M526 115v10c0 4 18 4 18 0v-10m-18 5c0 4 18 4 18 0"/>
+      <ellipse cx="535" cy="115" rx="9" ry="3"/>
+      <path d="M526 307v10c0 4 18 4 18 0v-10m-18 5c0 4 18 4 18 0"/>
+      <ellipse cx="535" cy="307" rx="9" ry="3"/>
+      <path d="M525 208h11l5 5v12h-16zm11 0v6h5m-13 4h9m-9 3h9"/>
+      <path d="M209 304h11l5 5v12h-16zm11 0v6h5m-13 4h9m-9 3h9"/>
+    </g>
+    <g font-weight="700">
+      <text x="270" y="126" text-anchor="middle">ingest</text>
+      <text x="554" y="126">TimescaleDB</text>
+      <text x="270" y="222" text-anchor="middle">ingest</text>
+      <text x="554" y="222">spool 파일</text>
+      <text x="238" y="318">spool 파일</text>
+      <text x="554" y="318">TimescaleDB</text>
+      <text x="837" y="318" text-anchor="middle">해당 파일 삭제</text>
+    </g>
+    <g text-anchor="middle" font-size="14">
+      <text x="430" y="118">1초 묶음 저장</text>
+      <text x="430" y="214">DB 저장 실패</text>
+      <text x="430" y="310">오래된 묶음부터 재저장</text>
+      <text x="718" y="310">저장 성공</text>
+    </g>
+
+    <rect x="36" y="378" width="888" height="80" rx="12" fill="#FFFFFF" stroke="#8A94A6" stroke-width="1.5"/>
+    <path d="M480 394v48" stroke="#8A94A6" stroke-opacity=".55"/>
+    <text x="56" y="409" font-size="16" font-weight="700">LWT · 프로그램 단위</text>
+    <text x="56" y="432">simulator·ingest가 갑자기 끊기면 브로커가 알림</text>
+    <text x="504" y="409" font-size="16" font-weight="700">DOWN · 설비 상태</text>
+    <text x="504" y="432">개별 설비 고장은 상태 DOWN으로 알림</text>
+  </g>
+</svg>
