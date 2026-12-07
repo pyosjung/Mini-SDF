@@ -38,6 +38,7 @@ flowchart LR
     db -.- phm["이상 탐지<br/>phm"]
     db -.- brain["자연어 질의<br/>brain"]
     alarms -.-> dashboard["실시간 상황판<br/>dashboard"]
+    db -.- dashboard
 
     classDef planned fill:#eaeef2,stroke:#6e7781,color:#24292f,stroke-dasharray:5 3
     class opc,gateway,mes,phm,brain,dashboard planned
@@ -117,14 +118,14 @@ config:
       plotColorPalette: '#737b86, #737b86, #2875c7'
 ---
 xychart-beta
-    x-axis "고장 주입 후 실제 시간" ["정상 → PHM 목표 구간 →", "7.1 · WARN 기준", "11.2 · CRITICAL 기준", "약 3분 · DOWN"]
+    x-axis "고장 주입 후 실제 시간" ["고장 주입", "경고 진입", "위험 진입", "정지 (약 3분)"]
     y-axis "진동 (mm/s)" 0 --> 14
     line [7.1, 7.1, 7.1, 7.1]
     line [11.2, 11.2, 11.2, 11.2]
     line [2.5, 7.1, 11.2, 13]
 ```
 
-*진동 곡선과 중간 지점의 간격은 개념도이며, 기본 설정에서는 약 3분 뒤 진동이 약 13 mm/s에 이르러 정지한다. 예정된 PHM의 감지 목표는 7.1 mm/s를 초과해 WARN이 울리기 전이다.*
+*회색 선 두 개는 WARN(7.1 mm/s)과 CRITICAL(11.2 mm/s) 기준선이고, 파란 선은 진동을 나타낸다. 진동 곡선의 모양과 중간 지점의 간격은 개념적으로 표현했다. 기본 설정(`SIM_SPEED=10`)에서는 약 3분 뒤 진동이 약 13 mm/s에 이르면 설비가 정지한다. 예정된 PHM의 감지 목표 구간은 고장 주입부터 WARN 진입 전까지다.*
 
 ## 6. 데이터를 잃지 않는 장치
 공장 데이터는 한 번 놓치면 다시 만들 수 없다. 그래서 세 가지 장치를 두었다.

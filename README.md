@@ -41,6 +41,7 @@ flowchart LR
     db -.- phm["이상 탐지<br/>phm"]
     db -.- brain["자연어 질의<br/>brain"]
     alarms -.-> dashboard["실시간 상황판<br/>dashboard"]
+    db -.- dashboard
 
     classDef planned fill:#eaeef2,stroke:#6e7781,color:#24292f,stroke-dasharray:5 3
     class opc,gateway,mes,phm,brain,dashboard planned
