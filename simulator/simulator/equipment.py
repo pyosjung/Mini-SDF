@@ -30,6 +30,7 @@ class Equipment:
     good_total: int = 0
     ng_total: int = 0
     last_cycle_s: float | None = None
+    seq: int = 0  # last published message number (docs/spec.md telemetry.seq)
     _progress: float = 0.0  # fraction of current unit completed
     _elapsed_unit_s: float = 0.0
     _idle_left_s: float = 0.0
@@ -116,8 +117,10 @@ class Equipment:
         return max(0.0, level + self.rng.gauss(0, 0.03 * base))
 
     def _telemetry(self, now: datetime) -> dict:
+        self.seq += 1
         return {
             "ts": now.isoformat(timespec="milliseconds"),
+            "seq": self.seq,
             "equipment": self.spec.code,
             "process": self.spec.process,
             "status": self.status.value,

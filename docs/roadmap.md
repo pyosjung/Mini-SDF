@@ -19,7 +19,7 @@
 | 프론트 | React + TypeScript | 실시간 대시보드 |
 | 인프라 | Docker Compose, GitHub Actions | 한 번에 실행, CI/CD 우대사항 대응 |
 
-세부 결정 이유는 `docs/decisions.md`(사람이 작성)에 기록한다.
+세부 결정 이유는 `docs/decisions.md`(AI 작성, 사람 검토)에 기록한다.
 
 ## 아키텍처
 
@@ -57,9 +57,29 @@
 | 3주 | 대시보드 (실시간·알람) + PHM 이상 탐지 | |
 | 4주 | SD Brain-lite + 평가셋, CI, 시연 영상, README 정리 | |
 
+## 작업 배정 (초안, 사람이 조정)
+판정은 `AGENTS.md`의 단순/복잡 체크리스트 번호(1 새 결정, 2 여러 모듈, 3 장애·동시성, 4 스키마·payload, 5 보안·가드레일)를 따른다.
+
+| 작업 | 판정 | 담당 |
+|---|---|---|
+| UNS 토픽 전환 (spec·simulator·ingest) | 복잡 (2, 4) | Claude |
+| OPC UA 서버 + gateway | 복잡 (1, 2, 3) | Claude |
+| MES 엔티티·CRUD API (계획·지시·실적·불량·비가동) | 단순 (spec에 테이블이 있음) | Codex |
+| 작업지시 상태 전이·실적 집계 규칙 | 복잡 (1, 3) | Claude |
+| 대시보드 화면 컴포넌트 (기존 패턴) | 단순 | Codex |
+| 대시보드 실시간 연결 (WebSocket/MQTT) | 복잡 (1, 2) | Claude |
+| PHM 이상 탐지 | 복잡 (1) | Claude |
+| brain 자연어→SQL + 가드레일 | 복잡 (1, 5) | Claude |
+| brain 평가셋 문항, CI 설정, README | 단순 | Codex |
+
+MES CRUD는 spec에 테이블만 있고 API 형식(URL·요청/응답)은 아직 없다. Codex에 넘기기 전에 Claude가 사람과 API 명세를 spec.md에 먼저 정한다.
+
 ## 확장 트랙 (MVP 후, 지원 직무에 맞춰 1~2개 선택)
 - MES/백엔드: LOT·시리얼 추적, 작업지시 상태머신, SPC 관리도
 - 설비연동(OT): Modbus TCP 어댑터, C# 설비 클라이언트, OPC UA 보안(인증서)
 - 데이터/AI: Kafka 스트리밍, 잔여수명(RUL) 예측, 고장보고서 RAG
 - 디지털트윈: SimPy 라인 시뮬레이션(what-if), Three.js 3D 상태 뷰
 - 공통: Kubernetes(kind) 배포, Prometheus/Grafana 모니터링
+- 공통(무손실 수집): QoS 1 + persistent session + manual ack — ingest가 죽어도 수신 큐 데이터까지 보존 (현재는 spool로 DB 장애만 대비)
+- 공통(고가용성): MQTT 브로커 클러스터(EMQX 등, Mosquitto는 클러스터 미지원)로 이중화 — 브로커 1대 장애 시에도 수집 유지
+- 개발 도구(AI 협업): herdr(터미널에서 여러 AI 에이전트를 나란히 띄우고 상태 표시) — Codex가 로컬에서 단순 구현을 맡아 Claude와 동시에 작업할 때 도입 검토. git worktree로 작업 폴더를 나누고, 상태 확인 용도로만 쓴다(에이전트끼리 직접 지시는 쓰지 않음, 설계 결정·머지는 사람). Windows는 일부 기능이 Linux·macOS와 다름

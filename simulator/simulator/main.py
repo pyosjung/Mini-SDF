@@ -15,6 +15,13 @@ from .equipment import Equipment
 log = logging.getLogger("simulator")
 
 CONTROL_TOPIC = "factory/control"
+CLIENT_ID = "simulator"
+CONNECTION_TOPIC = f"factory/connection/{CLIENT_ID}"
+
+
+def connection_payload(client_id: str, online: bool, now: datetime) -> str:
+    """Connection status message (docs/spec.md connection payload)."""
+    return json.dumps({"client": client_id, "online": online, "ts": now.isoformat(timespec="milliseconds")})
 
 
 def build_line(seed: int) -> dict:
@@ -45,11 +52,18 @@ def main() -> None:
     lock = Lock()
     stop = Event()
 
-    client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id="simulator")
+    client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id=CLIENT_ID)
+    # The broker publishes this for us if the connection drops without a clean disconnect.
+    client.will_set(
+        CONNECTION_TOPIC, connection_payload(CLIENT_ID, False, datetime.now(timezone.utc)), qos=1, retain=True
+    )
 
     def on_connect(client, userdata, flags, reason_code, properties):
         log.info("connected to MQTT (%s)", reason_code)
         client.subscribe(CONTROL_TOPIC, qos=1)
+        client.publish(
+            CONNECTION_TOPIC, connection_payload(CLIENT_ID, True, datetime.now(timezone.utc)), qos=1, retain=True
+        )
 
     def on_message(client, userdata, msg):
         try:
@@ -88,8 +102,15 @@ def main() -> None:
                 last_status[p["equipment"]] = p["status"]
         stop.wait(settings.tick_s)
 
-    client.loop_stop()
+    info = client.publish(
+        CONNECTION_TOPIC, connection_payload(CLIENT_ID, False, datetime.now(timezone.utc)), qos=1, retain=True
+    )
+    try:
+        info.wait_for_publish(timeout=2)
+    except (RuntimeError, ValueError):
+        log.warning("could not publish offline status before exit")
     client.disconnect()
+    client.loop_stop()
 
 
 if __name__ == "__main__":
