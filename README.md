@@ -46,6 +46,7 @@ ruff check .
 
 ## 문서
 - [docs/spec.md](docs/spec.md) — 토픽, payload, Rule, 스키마 (모든 모듈의 공통 계약)
-- [docs/decisions.md](docs/decisions.md) — 설계 결정 기록 (사람이 직접 작성)
-- [docs/ai-log.md](docs/ai-log.md) — AI 협업 기록
+- [docs/decisions.md](docs/decisions.md) — 설계 결정과 이유 (사람이 직접 작성)
+- [docs/ai-log.md](docs/ai-log.md) — AI가 틀린 점과 검증 방법
+- [docs/sessions/](docs/sessions/) — AI와의 대화별 요약 (AI 초안 → 사람 확인)
 - [CLAUDE.md](CLAUDE.md) / [AGENTS.md](AGENTS.md) — AI 에이전트 작업 규칙
