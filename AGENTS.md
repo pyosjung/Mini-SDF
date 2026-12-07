@@ -37,6 +37,8 @@
 | Claude Code | 사람과 기획·설계 정리(spec.md, decisions.md), 복잡한 구현, Codex PR 리뷰, ai-log·세션 요약 |
 | Codex | 단순 구현, Claude PR 리뷰(검증), 테스트 보강 제안 |
 
+사람이 관여할 때와 머지 전 체크리스트는 `docs/human-guide.md`에 있다. 역할이 바뀌면 함께 고친다.
+
 ### 단순 / 복잡 판정 체크리스트
 아래 중 하나라도 "예"면 **복잡(Claude)**, 모두 "아니오"면 **단순(Codex)**. 애매하면 복잡으로 본다.
 1. spec.md나 decisions.md에 없는 결정(토픽·필드·테이블·라이브러리·알고리즘)이 필요한가?
@@ -73,6 +75,7 @@
 - 교차 리뷰에서 나온 지적과 조치도 ai-log에 기록한다. 도구 열은 문제를 만든 쪽, 작업 열에 "○○ 리뷰로 발견"과 PR 번호, 조치 열에 고친 커밋을 적는다.
 - 설계 결정은 AI가 대화를 바탕으로 `docs/decisions.md`에 기록하고 사람이 검토한다. 사람이 내린 결정만 '확정'으로 쓰고, 근거가 확인되지 않은 것은 '검토 중'으로 둔다. AI 제안은 '검토한 대안'이나 '제안'으로 구분한다.
 - 세션 종료 시 `docs/sessions/YYYY-MM-DD-주제.md`에 요약 초안을 남긴다(요청·AI가 한 것·사람의 결정·커밋·토큰·다음 할 일). 대화 원본(jsonl)은 커밋하지 않는다.
+- 세션 종료 시 `docs/human-guide.md`의 '지금 내가 할 일'을 갱신한다.
 - 세션 종료 시 `python scripts/token_report.py --last` 결과를 `docs/token-log.md` 기록표에 한 줄 추가한다.
 
 ## Code Review Rules
