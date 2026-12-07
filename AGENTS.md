@@ -10,11 +10,12 @@
 - `simulator/` 라인 시뮬레이터 (MQTT 발행)
 - `ingest/` MQTT 구독 → TimescaleDB 저장, Rule 알람
 - `db/init/` DB 스키마 (컨테이너 최초 기동 시 실행)
-- `mes-api/`, `dashboard/`, `phm/`, `brain/` 이후 주차에 추가
+- `gateway/`, `mes-api/`, `dashboard/`, `phm/`, `brain/` 이후 추가. 일정은 `docs/roadmap.md`
 
 ## 규칙
 - Python 3.10 호환 코드 (로컬 3.10, 컨테이너 3.12). `StrEnum`, `tomllib` 등 3.11+ 전용 기능 금지.
 - 각 Python 모듈은 독립 패키지: `<module>/requirements.txt`, `<module>/tests/`.
+- `mes-api/`는 Java 21 + Spring Boot 3 (Gradle). 테스트는 `./gradlew test`.
 - 계산 로직(물리 모델, Rule 판정 등)은 I/O(MQTT·DB)와 분리해 순수 함수/클래스로 두고 단위 테스트한다.
 - 설정은 환경변수로 받고 기본값을 둔다. 비밀번호를 코드에 하드코딩하지 않는다(`.env`, `.env.example`).
 - 시간은 항상 UTC `datetime` (timezone-aware).

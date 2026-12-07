@@ -5,20 +5,27 @@
 
 ## 산업 솔루션 구성과의 대응
 
-| 일반적인 스마트팩토리 구성 | 이 프로젝트 모듈 | 상태 |
-|---|---|---|
-| IoT 플랫폼 (디바이스 연결, Rule 알람) | `simulator`, `ingest` | ✅ 1주차 |
-| MES (계획·지시·실적·품질) | `mes-api` | 2주차 |
-| 공장 BI (실시간 모니터링, PUSH) | `dashboard` | 2주차 |
-| CMS/PHM (설비 예지보전) | `phm` | 3주차 |
-| AI Agent (자연어 → SQL) | `brain` | 3주차 |
+| 일반적인 스마트팩토리 구성 | 이 프로젝트 모듈 | 기술 | 상태 |
+|---|---|---|---|
+| IoT 플랫폼 (설비 연결, Rule 알람) | `simulator`, `gateway`, `ingest` | Python, OPC UA, MQTT(UNS) | 1주차 일부 완료 |
+| MES (계획·지시·실적·품질) | `mes-api` | Java Spring Boot | 2주차 |
+| 공장 BI (실시간 모니터링, 알람) | `dashboard` | React + TS | 3주차 |
+| 설비 예지보전 (CMS/PHM) | `phm` | Python, scikit-learn | 3주차 |
+| AI Agent (자연어 → SQL) | `brain` | Python, LLM tool use | 4주차 |
+
+전체 기획과 일정: [docs/roadmap.md](docs/roadmap.md)
 
 ## 아키텍처
 
 ```
+현재(1주차):
 [Line Simulator] --MQTT--> [Mosquitto] --> [Ingest + Rule Engine] --> [PostgreSQL/TimescaleDB]
   8개 설비, 1초 주기                              │ 알람 → factory/alarms
   고장 주입(진동 상승 → 정지)
+
+목표(MVP):
+[가상 설비(OPC UA 서버)] --OPC UA--> [gateway] --MQTT(UNS, ISA-95 토픽)--> [ingest] --> [DB]
+                                         [mes-api(Spring)] [dashboard] [phm] [brain]
 ```
 
 ## 실행
@@ -45,6 +52,7 @@ ruff check .
 ```
 
 ## 문서
+- [docs/roadmap.md](docs/roadmap.md) — 확정 기획: 대상 직무, 기술 스택, MVP 범위, 일정, 확장 트랙
 - [docs/spec.md](docs/spec.md) — 토픽, payload, Rule, 스키마 (모든 모듈의 공통 계약)
 - [docs/decisions.md](docs/decisions.md) — 설계 결정과 이유 (사람이 직접 작성)
 - [docs/ai-log.md](docs/ai-log.md) — AI가 틀린 점과 검증 방법

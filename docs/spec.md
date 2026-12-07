@@ -87,11 +87,14 @@ PHM(3주차)의 목표는 **이 Rule 알람보다 먼저** 이상을 감지하�
 
 ## 5. 모듈 소유
 
-| 모듈 | 폴더 | 상태 |
-|---|---|---|
-| 라인 시뮬레이터 | `simulator/` | 1주차 완료 |
-| 수집·Rule 엔진 | `ingest/` | 1주차 완료 |
-| MES API | `mes-api/` | 2주차 |
-| 대시보드 | `dashboard/` | 2주차 |
-| PHM | `phm/` | 3주차 |
-| SD Brain-lite | `brain/` | 3주차 |
+일정과 전체 기획은 `docs/roadmap.md` 참고.
+
+| 모듈 | 폴더 | 언어 | 상태 |
+|---|---|---|---|
+| 라인 시뮬레이터 | `simulator/` | Python | 1주차 완료 (OPC UA 서버 추가 예정) |
+| OPC UA 게이트웨이 | `gateway/` | Python | 1주차 남음 |
+| 수집·Rule 엔진 | `ingest/` | Python | 1주차 완료 (UNS 토픽 전환 예정) |
+| MES API | `mes-api/` | Java 21 + Spring Boot | 2주차 |
+| 대시보드 | `dashboard/` | React + TS | 3주차 |
+| PHM | `phm/` | Python | 3주차 |
+| SD Brain-lite | `brain/` | Python | 4주차 |
