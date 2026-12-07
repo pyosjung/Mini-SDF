@@ -22,7 +22,7 @@
 - 커밋 전 확인: `python -m pytest` 와 `ruff check .` 통과.
 
 ## 토큰 절약
-- 시작 시 `docs/spec.md`와 작업할 모듈 폴더만 읽는다. 저장소 전체 탐색 금지.
+- 시작 시 `docs/roadmap.md`의 일정표, `docs/sessions/`의 가장 최근 파일의 '다음 할 일', `docs/spec.md`, 작업할 모듈 폴더만 읽는다. 저장소 전체 탐색 금지.
 - `.venv/`, `node_modules/`, `dist/`, lock 파일, 로그는 읽지 않는다. 큰 파일은 검색하거나 필요한 줄만 읽는다.
 - 명령 출력은 짧게: `pytest -q --tb=short`, `ruff check --output-format concise`, 그 외 긴 출력은 `2>&1 | head -c 4000`.
 - 응답은 바뀐 점과 확인 결과만. 작성한 코드를 다시 출력하지 않는다.
