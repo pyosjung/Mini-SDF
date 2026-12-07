@@ -68,6 +68,18 @@
   - 작업 메모는 `docs/tasks/codex-<주제>.md`에 두고, main에 머지된 뒤 사람이 Codex에 넘긴다 ("docs/tasks/… 작업 메모대로 작업하고 PR을 열어 줘").
   - 메모는 작업이 끝나도 지우지 않는다. 메모 첫 줄 아래에 결과 PR 번호를 적는다 (무엇을 어떻게 맡겼는지 남기기 위해).
 
+### Codex 위임 (codex-plugin-cc)
+사람이 "Codex에 넘겨 줘"라고 하면 Claude가 `/codex:rescue`(`codex:codex-rescue`)로 Codex에 일을 맡긴다. 웹(chatgpt.com/codex)에서 사람이 직접 맡겨도 된다.
+1. 넘길 것: `docs/tasks/` 작업 메모 경로(main에 머지된 것), 또는 PR 리뷰 지적. 리뷰 지적도 Claude가 고치지 않고 Codex에 넘긴다.
+2. Codex 실행 환경은 이 저장소의 `.git`에 쓸 수 없다. Codex는 임시 폴더에 `git clone`해서 브랜치를 만들고 커밋한다.
+   clone에 `user.name pyosjung`, `user.email 98838602+pyosjung@users.noreply.github.com`을 설정하게 하고, 커밋 끝에 `Co-Authored-By: Codex`를 붙인다. push·PR·머지는 Codex가 하지 않는다.
+3. Claude가 가져온다: `git fetch <clone 경로> <브랜치>:<브랜치>`.
+   push 전에 작성자 이메일이 noreply 주소인지 확인한다(공개 저장소). 아니면 내용은 그대로 두고 `git commit --amend --no-edit --reset-author`로 작성자만 바꾸고 PR 본문에 적는다.
+4. Claude가 push하고 PR을 연다(본문에 "구현: Codex"). 리뷰는 Claude가 PR 댓글로 하고, 머지는 사람이 한다.
+- Codex는 백그라운드로 돌리고 `/codex:status`로 끝났는지 확인한다. 실패하면 원인을 사람에게 알린다.
+- Codex가 이 폴더에서 직접 일하는 동안 Claude가 파일을 바꿔야 하면 git worktree로 옮겨 작업한다.
+- 모델 등 Codex 설정(`~/.codex/config.toml`)은 사람이 정한다.
+
 ### 브랜치·머지
 - main에 직접 커밋하지 않는다. 작업 단위(모듈 1개 또는 기능 1개)마다 main에서 `feat/<module>-<기능>` 또는 `docs/<주제>` 브랜치를 만든다.
 - AI가 push하고 PR을 만든다. 머지는 사람만 한다. 커밋 메시지가 보존되도록 "Create a merge commit" 또는 "Rebase and merge"로 머지한다.

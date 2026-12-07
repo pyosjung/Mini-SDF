@@ -19,7 +19,7 @@
 | AI가 선택지를 물어볼 때 | 고른다. 모르면 "추천과 이유"를 물어본다 | 결정은 `docs/decisions.md`에 기록됨 |
 | `decisions.md`에 '검토 중'·'제안'이 생겼을 때 | 근거를 확인하고 확정할지 정한다 | 내가 정한 것만 '확정'이 된다 |
 | 작업을 단순/복잡으로 나눌 때 | AI 판정(`[단순]`/`[복잡]`)이 이상하면 바꾼다 | `AGENTS.md` 체크리스트 |
-| Codex에 단순 작업을 맡길 때 | Claude가 쓴 작업 메모를 Codex에 넘겨 작업을 시작시킨다 | Codex는 설계 대화를 못 보므로 메모만 보고 일한다 |
+| Codex에 단순 작업을 맡길 때 | 작업 메모 PR을 머지하고 "Codex에 넘겨 줘"라고 한다 (Claude가 codex-plugin-cc로 위임). 직접 하려면 Codex 웹에서 메모 경로를 넘긴다 | `AGENTS.md` 협업 > Codex 위임 |
 | Claude가 "머지 가능"이라고 알릴 때 | 아래 "머지 전 체크리스트"를 하고 머지한다 | 머지는 나만 한다 |
 | PR 본문에 "작동 테스트(사람)"가 있을 때 | 적힌 명령을 직접 실행하고 결과가 맞는지 본다 | 예: `docs/study/docker-test.md` |
 | 토큰·비밀번호·권한이 필요할 때 | 내가 GitHub 설정이나 `.env`에 직접 넣는다 | 채팅에 붙여 넣지 않는다 |
@@ -54,7 +54,7 @@
 ## 지금 내가 할 일 (2026-12-08 세션 종료 기준)
 - [ ] PR #6(Codex 그림): Codex 수정 후 GitHub 미리보기에서 그림 7개가 보이는지 확인하고 머지
 - [ ] 이 세션 기록 PR 확인 후 머지
-- [ ] AGENTS.md에 codex-plugin-cc 위임 절차를 넣을지 결정
+- [x] AGENTS.md에 codex-plugin-cc 위임 절차 추가 (Codex 위임 절)
 - [ ] D-3 진동 알람 기준 7.1/11.2 mm/s: ISO 10816 원문을 확인하고 확정 여부 결정 (지금 '검토 중')
 - [ ] `simulator/simulator/equipment.py`, `ingest/ingest/rules.py` 직접 읽어 보기
 - [ ] UNS 토픽 전환 시작 결정 (시작할 때 토픽 형식을 Claude와 함께 정함)
