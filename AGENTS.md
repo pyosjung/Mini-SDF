@@ -75,6 +75,7 @@
   - Claude 구현 PR: PR을 열면 **바로 PR 댓글 `@codex review`를 단다** (자동 리뷰가 실행되지 않는 경우가 있어 기다리지 않는다). push로 커밋이 늘 때마다 다시 단다.
     Codex 리뷰가 최신 커밋에 달리기 전에는 사람에게 "머지 가능"이라고 하지 않는다.
     Claude가 리뷰 댓글을 읽고 같은 브랜치에서 고친 뒤 사람이 머지한다.
+    리뷰 확인을 사람에게 맡기지 않는다: `@codex review`를 달면 Claude가 백그라운드로 최신 커밋의 리뷰 완료를 지켜보고, 지적이 없고 CI가 통과하면 사람에게 머지하라고 알린다 (절차: `.claude/skills/watch-codex-review/SKILL.md`).
   - Codex 구현 PR: Claude가 리뷰한다. 사람이 "PR #n 리뷰해 줘"라고 요청하거나, Claude가 세션 시작 시 열린 PR을 확인한다.
     추가 점검으로 `@codex review`도 단다. 이 Codex 리뷰는 자기 검증이라 Claude 리뷰를 대신하지 못하지만, 지적이 나오면 똑같이 Codex가 고친다 (PR #13에서 Claude가 놓친 그림 겹침을 잡음).
 
