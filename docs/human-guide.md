@@ -51,20 +51,19 @@
 - **작업 중**: 결정이 필요하면 AI가 묻는다. 이해 안 되는 설명은 바로 되묻는다. (되물어서 AI 오류를 잡은 사례가 `docs/ai-log.md`에 있다)
 - **끝**: "세션 정리해 줘"라고 하면 세션 요약·토큰 기록을 남긴다.
 
-## 지금 내가 할 일 (2026-12-08 문서 중복 정리 세션 종료 기준)
-- [ ] 이 세션 정리 PR 확인 후 머지. 오늘 세션을 더 하면 머지하지 말고 열어 둔다 (다음 세션 정리가 같은 PR에 추가됨)
-- [ ] CI PR 전에 gh 토큰에 Workflows 읽기/쓰기 권한 추가 (없으면 워크플로 파일 push가 거절됨)
-- [ ] 다음 세션에서 "CI PR 만들어 줘" → 머지 후 GitHub 저장소 Settings → Branches → main 규칙에서 "Require status checks to pass"를 켜고 CI 검사를 필수로 지정 (D-16)
-- [ ] PR #29(UNS 구현) 머지 → 내 환경에서 `docker compose down -v` 후 다시 띄우기 (스키마 변경). Docker 확인은 AI가 PR 본문에 붙여 둠 (D-19)
+## 지금 내가 할 일 (2026-12-08 CI·UNS 구현 세션 종료 기준)
+- [ ] 오늘 세션 정리 PR은 오늘 마지막 세션에서 열린다. 열리면 확인하고 머지 (오늘 세션 기록이 같은 브랜치 `docs/session-2026-12-08-ci-uns`에 쌓임)
+- [ ] 내 환경에서 `docker compose down -v` → `docker compose up --build -d` (PR #29 스키마 변경, 기존 DB 데이터 지워짐)
+- [ ] 새 세션을 열고 (`/clear`) "OPC UA 설계 PR 만들어 줘" → 설계 PR 리뷰 후 머지, 이어서 구현 PR
+- [ ] 1주차 끝(12-14) 통합 시연 1회 (D-19): 직접 띄워 고장 → 알람 → 실적 흐름을 해 보고, roadmap 일정표 '실제 완료'를 함께 확인
+- [ ] 모듈 설명서 읽어 보기: `simulator/README.md`(라인 흐름·작업지시 절이 새로 생김) → `ingest/README.md` → `db/README.md`. 이해 안 되는 곳은 물어보기
+- [ ] PR #29 본문의 "spec에 적지 않은 세부" 3가지가 생각과 맞는지 (`good_total` 세는 시점, 작업지시 차 먼저 투입, `work_order` 라인 단위 전환은 2주차)
 - [ ] 새 README를 GitHub 첫 화면에서 훑어보기 (overview를 합친 결과, 그림 6장)
-- [ ] 모듈 설명서 읽어 보기: `simulator/README.md` → `ingest/README.md` → `db/README.md`. 이해 안 되는 곳은 물어보기
 - [ ] 설계 점검 남은 결정 (`docs/reviews/2026-12-08-design-audit.md`)
   - #6 D-3 확정 전까지 진동 알람 문구를 '임시 기준'으로 바꿀지 (추천: 바꾼다)
   - #10 OEE를 MVP에 단순 계산으로 넣을지 (추천: 넣는다)
   - #4 위키는 4주차 brain 작업 안에서 최소 용어집만 할지 (추천. overview 삭제로 사람용 용어 사전도 없어졌으니 이때 함께)
 - [ ] D-3 진동 알람 기준 7.1/11.2 mm/s: ISO 10816 원문을 확인하고 확정 여부 결정 (지금 '검토 중')
-- [ ] `docs/spec.md` §1 라인 흐름, §2 dispatch 절 읽어 보기 (구현 전에 내 머릿속 그림과 맞는지)
-- [ ] 주차가 끝나면 roadmap 일정표 '실제 완료'를 함께 확인 (1주 계획 12-14)
 
 ## 공부 자료
 - `docs/study/docker-test.md` — Docker 작동 테스트 과정과 개념
