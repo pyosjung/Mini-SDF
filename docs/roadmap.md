@@ -87,7 +87,7 @@ MES CRUD는 spec에 테이블만 있고 API 형식(URL·요청/응답)은 아직
 
 ## 확장 트랙 (MVP 후, 지원 직무에 맞춰 1~2개 선택)
 - MES/백엔드: LOT·시리얼 추적, 작업지시 상태머신, SPC 관리도
-- 설비연동(OT): Modbus TCP 어댑터, C# 설비 클라이언트, OPC UA 보안(인증서)
+- 설비연동(OT): Modbus TCP 어댑터, C# 설비 클라이언트, OPC UA 보안(인증서), Node-RED로 OPC UA 연동 흐름 만들기 (사람이 "나중에 해 볼 것"으로 정함, 2026-12-09)
 - 데이터/AI: Kafka 스트리밍, 잔여수명(RUL) 예측, 고장보고서 RAG
 - 디지털트윈: SimPy 라인 시뮬레이션(what-if), Three.js 3D 상태 뷰
 - 공통: Kubernetes(kind) 배포, Prometheus/Grafana 모니터링

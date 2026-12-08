@@ -51,11 +51,10 @@
 - **작업 중**: 결정이 필요하면 AI가 묻는다. 이해 안 되는 설명은 바로 되묻는다. (되물어서 AI 오류를 잡은 사례가 `docs/ai-log.md`에 있다)
 - **끝**: "세션 정리해 줘"라고 하면 세션 요약·토큰 기록을 남긴다.
 
-## 지금 내가 할 일 (2026-12-09 OPC UA 구현·skill 세션 종료 기준)
-- [ ] PR #35(AGENTS.md 절차를 skill로 분리) 머지. Codex 리뷰·CI 통과했고 아직 OPEN
-- [ ] 이 세션 정리 PR: Claude가 "머지하셔도 됩니다"라고 하면 머지 (오늘 마지막 세션)
-- [ ] 내 환경에서 `docker compose up --build -d` (PR #33으로 gateway 서비스가 생김. DB 초기화 불필요). PR #29의 `down -v`를 아직 안 했으면 그것부터
-- [ ] 1주차 끝(12-14) 통합 시연 1회 (D-19): 고장 → 알람 → 실적 흐름. UaExpert로 `opc.tcp://localhost:4840/msdf/`(보안 None)에 붙어 설비 노드도 열어 보기. 끝나면 Claude에게 알려 roadmap '실제 완료' 갱신
+## 지금 내가 할 일 (2026-12-09 세션 종료 기준)
+- [ ] 이 세션 정리 PR: Claude가 "머지하셔도 됩니다"라고 하면 머지. 머지된 PR 페이지의 **Revert 버튼은 누르지 않는다** (PR #37)
+- [ ] 1주차 끝(12-14) 통합 시연 1회 (D-19): 고장 → 알람 → 실적 흐름. 끝나면 Claude에게 알려 roadmap '실제 완료' 갱신
+  - OPC UA 노드는 화면 도구 없이 명령으로 볼 수 있다: `docker compose exec gateway uals -u opc.tcp://simulator:4840/msdf/ -n "ns=2;s=Plant1" -d 3`, 값 하나는 `uaread … -n "ns=2;s=ASSY-02.VibrationMmS"` (UaExpert는 로그인 문제로 생략, Node-RED는 확장 트랙)
 - [ ] PR #33 본문의 "spec에 적지 않은 세부" 5가지가 생각과 맞는지 (asyncua 2.1.0, Null 쓰기 검사 끄기, 영역 NodeId, 깨진 dispatch는 기억 안 함, seq 0은 안 보냄)
 - [ ] 모듈 설명서 읽어 보기: `simulator/README.md`(OPC UA 서버 절 새로) → `gateway/README.md`(새 모듈) → `ingest/README.md` → `db/README.md`
 - [ ] `docs/study/opcua-gateway.md` 읽어 보기. 이해 안 되는 곳은 물어보기

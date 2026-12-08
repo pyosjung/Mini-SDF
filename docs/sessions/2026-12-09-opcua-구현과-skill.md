@@ -18,9 +18,12 @@
   - PR을 올리기 전 Claude 자체 점검 단계를 둔다 (리뷰 왕복을 줄이기 위해)
   - AGENTS.md의 Codex 위임·세션 정리·설계 점검 절차를 skill로 옮긴다
 - **커밋·PR**: #33 (55698da, e642133), #34 (8840913, 81bc961, 308ce62, 147417b), #35 (3c348bf), 세션 정리 (이 PR)
-- **토큰**: 요청 135, 도구 250, 캐시읽기 25,170.4k, 출력 144.5k, API 환산 $9.99 (`docs/token-log.md`)
+- **#36 머지 뒤 이어서 한 것**
+  - 사람이 머지된 PR #32에서 실수로 Revert를 눌러 생긴 PR #37을, 사람 요청으로 머지하지 않고 닫고 브랜치를 지움 (main 변화 없음 확인)
+  - PR #35·#36 머지 확인, 사람의 로컬 스택에서 gateway 확인: 컨테이너 5개 실행, telemetry 8대 1초 주기, connection 3종 online, 최근 1분 telemetry 472행·10분 실적 115대 저장, 호스트 4840 열림, GetEndpoints가 `localhost`·None·Anonymous를 알림
+  - OPC UA 확인 도구 안내 (UaExpert, asyncua CLI `uals`/`uaread`/`uasubscribe`/`uacall`, opcua-client, Prosys, Node-RED). 사람 결정: UaExpert·Prosys는 계정 문제로 생략, Node-RED는 확장 트랙에서 나중에 해 봄 (roadmap 확장 트랙에 추가)
+- **토큰**: 요청 160, 도구 285, 캐시읽기 32,962.3k, 출력 164.6k, API 환산 $12.11 (`docs/token-log.md`)
 - **다음 할 일**
-  - PR #35가 머지됐는지 확인 (세션 정리 시작 때 아직 OPEN이었음)
   - 1주차 마무리: 사람의 통합 시연(12-14) 결과를 보고 roadmap 일정표 1주차 '완료'·실제 완료일 갱신
   - 2주차 첫 세션: `design-audit` skill로 기획·설계 전체 점검을 먼저 제안 (주차가 바뀐 뒤 첫 세션)
   - 2주차 수직 슬라이스: mes-api 조회 엔드포인트 1개 + 대시보드 화면 1개. 위험도 판정 후 새 결정(엔드포인트·화면 구성)이 있으면 설계 PR 먼저 (D-17)
