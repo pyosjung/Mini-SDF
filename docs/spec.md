@@ -220,7 +220,7 @@ Objects
 | `cmd` | MQTT → OPC UA | `InjectFault()` / `Repair()` | 받은 순서대로 호출 |
 | `dispatch` | MQTT → OPC UA | `ApplyDispatch(원문)` | 마지막 것만 기억해 호출 |
 | `sys/connection/gateway` | gateway 자신 | - | gateway의 MQTT 연결 (LWT, 기존 connection 규칙) |
-| `sys/connection/simulator` | gateway가 대신 | OPC UA 세션 | 세션이 열리면 `online: true`, 끊긴 것을 알거나 gateway가 정상 종료하면 `online: false` |
+| `sys/connection/simulator` | gateway가 대신 | OPC UA 세션 | 세션이 열리면 `online: true`, 끊긴 것을 알거나 gateway가 정상 종료하면 `online: false`. MQTT에 다시 연결될 때마다 지금 세션 상태를 다시 발행한다 |
 
 - telemetry
   - 구독 publishing interval 200 ms, `Seq`의 sampling interval 0(바뀔 때마다).
@@ -239,6 +239,7 @@ Objects
   - simulator 재시작은 `BootId`가 바뀐 것으로 안다. 그러면 `acked`를 0으로 되돌린다. 재시작 전에 보내지 못한 이벤트는 재공과 함께 사라진다 (dispatch의 `remaining`으로 다시 투입).
 - cmd: OPC UA가 끊겨 있으면 쌓지 않고 버리고 경고 로그를 남긴다 (늦게 도착한 고장 주입이 나중에 실행되지 않게). 모르는 설비·명령도 로그만 남긴다.
 - dispatch: gateway는 마지막으로 받은 payload를 원문 그대로 기억하고 `ApplyDispatch`로 넘긴다. OPC UA 세션이 새로 열릴 때마다 기억한 것을 다시 넘긴다.
+  MQTT를 다시 구독했는데 retained dispatch가 오지 않아도(브로커 재시작으로 사라짐) 기억한 것을 지우지 않는다. 대기열을 비우는 것은 `orders`가 빈 dispatch를 받았을 때뿐이다.
   끊긴 동안 여러 번 받으면 마지막 것만 넘긴다 (상태 발행이므로). 해석·기동 대기·"이미 아는 작업지시" 규칙은 simulator가 dispatch 절 그대로 따른다.
   gateway만 다시 붙는 경우는 dispatch 절의 "MQTT만 끊겼다 다시 붙는 경우"와 같다 (simulator 프로세스가 살아 있어 재공이 그대로).
 - connection과 MES 재발행 (D-14 기동 대기)
@@ -256,7 +257,7 @@ Objects
 | simulator 재시작 | 세션 끊김 → `simulator` offline → 재연결 → 새 `BootId`이므로 설비별 `seq` 기준·`acked`·직전 status를 지운다 → 기억한 dispatch를 넘기고 `simulator` online → MES가 최신 dispatch를 다시 발행 → 기동 대기 안에 도착 | 재공·보내지 못한 unit은 사라진다. `seq`는 1부터 (ingest가 재시작으로 인식) |
 | gateway 재시작 | simulator는 계속 생산한다 | 꺼진 동안 telemetry는 빈다 (ingest seq 누락 경고). status는 다시 켜질 때 모두 다시 발행(retain). unit은 버퍼 안이면 `FetchUnits(0)`으로 되찾는다 (중복은 ingest가 무시). dispatch는 retained로 다시 받아 넘긴다 |
 | OPC UA 연결만 끊김 | `simulator` offline → 재연결. `BootId`가 같으면 기준을 유지한다 | telemetry 빈 구간, unit은 되찾는다 |
-| MQTT 끊김 | paho가 다시 연결. `acked`는 올리지 않는다 | telemetry는 버린다. unit은 재연결 후 다시 가져와 보낸다. retained dispatch는 재연결 때 다시 받는다 |
+| MQTT 끊김 (브로커 재시작 포함) | paho가 다시 연결. `acked`는 올리지 않는다. 다시 연결되면 `sys/connection/gateway`·`sys/connection/simulator`(지금 OPC UA 세션 상태)를 다시 발행하고, 직전 status를 지워 다음 telemetry에서 8대 status를 모두 다시 발행한다 | telemetry는 버린다. unit은 재연결 후 다시 가져와 보낸다. 브로커가 재시작했으면(`persistence false`) retained status·connection·dispatch가 사라지는데, status·connection은 위처럼 gateway가 복원하고, dispatch는 `simulator` online을 받은 MES가 다시 발행한다 (Codex 리뷰로 보강, PR #31) |
 
 - 기동 대기 `SIM_DISPATCH_GRACE_S` 기본값을 5초에서 10초로 늘린다: simulator 기동 → gateway 재연결(최대 1초 간격) → 기억한 dispatch 전달 → `online` → MES 재발행 → 전달이 모두 대기 안에 끝나야 한다. 구현 PR의 Docker 확인에서 실제 걸린 시간을 잰다.
 - 한계: simulator 버퍼(1000건)를 넘게 gateway가 꺼져 있으면 unit 이벤트를 잃는다 (설비 `good_total`·`ng_total` 차분으로 빠진 수를 안다). gateway가 꺼져 있는 동안 cmd는 전달되지 않는다.
