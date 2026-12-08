@@ -55,7 +55,6 @@
 
 - 판정은 Claude가 작업 메모와 PR 제목에 해당 번호와 함께 `[고위험 2,3,4]` / `[저위험]`으로 표시한다. 사람이 바꿀 수 있다.
   - 번호를 보면 설계 PR이 먼저 필요한지(1·4·5번, D-17) 알 수 있다.
-  - 2026-12-08 PR #24까지는 `[복잡]` / `[단순]`으로 표시했다 (같은 뜻, 기존 PR 제목은 그대로 둔다).
 - 로드맵 남은 작업의 배정 초안은 `docs/roadmap.md` "작업 배정"에 있다.
 - 판정이 틀렸던 경우(저위험으로 넘겼는데 설계 결정이 필요했던 경우 등)는 ai-log에 남기고 이 체크리스트를 고친다.
 
@@ -82,10 +81,7 @@
 ### 설계 검증 (Codex)
 - 체크리스트 **1번(새 결정)·4번(스키마·payload)·5번(보안·가드레일)** 중 하나라도 해당하면 구현 전에 **설계 PR**(spec.md·decisions.md 등 문서 변경만)을 먼저 열고 Codex 리뷰를 받는다. 머지된 뒤 같은 설계로 구현 PR을 연다 (D-17).
 - 2번(여러 모듈)·3번(장애·동시성)만 해당하면 설계 PR 없이, 구현 PR 본문에 **'설계' 절**(바꾸는 구조, 장애·예외 처리)을 쓰고 코드와 함께 리뷰받는다.
-- **기획·설계 전체 점검**: 아래 때에 Claude가 `docs/tasks/codex-design-audit.md` 메모로 Codex에 읽기 전용 점검을 맡긴다 (위임 방식은 "Codex 위임" 절).
-  - 주차가 바뀐 뒤 첫 세션 (roadmap 일정표의 주차 상태가 바뀌었을 때) — 세션 시작 브리핑에서 Claude가 먼저 제안한다
-  - 큰 기획 변경(MVP 범위·기술 스택·대상 직무) 직후, 또는 사람이 요청할 때
-- 점검 결과는 Claude가 동의/반론/사람 결정 필요로 정리해 `docs/reviews/`에 남기고, 결정은 사람이 한다.
+- **기획·설계 전체 점검**: 주차가 바뀐 뒤 첫 세션(세션 시작 브리핑에서 Claude가 먼저 제안), 큰 기획 변경(MVP 범위·기술 스택·대상 직무) 직후, 사람이 요청할 때 Claude가 Codex에 읽기 전용 점검을 맡기고 결과를 `docs/reviews/`에 정리한다. 결정은 사람이 한다 (절차: `.claude/skills/design-audit/SKILL.md`).
 
 ### 맥락 전달 (Codex는 설계 대화를 보지 못한다)
 - 설계 결과는 반드시 spec.md·decisions.md·PR 본문에 남긴다. 대화에만 있는 결정은 없는 것으로 본다.
@@ -94,21 +90,9 @@
   - 메모는 작업이 끝나도 지우지 않는다. 메모 첫 줄 아래에 결과 PR 번호를 적는다 (무엇을 어떻게 맡겼는지 남기기 위해).
 
 ### Codex 위임 (codex-plugin-cc)
-사람이 "Codex에 넘겨 줘"라고 하면 Claude가 `/codex:rescue`(`codex:codex-rescue`)로 Codex에 일을 맡긴다. 웹(chatgpt.com/codex)에서 사람이 직접 맡겨도 된다.
-1. 넘길 것: `docs/tasks/` 작업 메모 경로(main에 머지된 것), 또는 PR 리뷰 지적. 리뷰 지적도 Claude가 고치지 않고 Codex에 넘긴다.
-2. Codex 실행 환경은 이 저장소의 `.git`에 쓸 수 없다. Codex는 임시 폴더에 `git clone`해서 브랜치를 만들고 커밋한다.
-   clone에 `user.name pyosjung`, `user.email 98838602+pyosjung@users.noreply.github.com`을 설정하게 하고, 커밋 끝에 `Co-Authored-By: Codex`를 붙인다. push·PR·머지는 Codex가 하지 않는다.
-3. Claude가 가져온다: `git fetch <clone 경로> <브랜치>:<브랜치>`.
-   push 전에 작성자 이메일이 noreply 주소인지 확인한다(공개 저장소). 아니면 내용은 그대로 두고 `git commit --amend --no-edit --reset-author`로 작성자만 바꾸고 PR 본문에 적는다.
-4. Claude가 push하고 PR을 연다(본문에 "구현: Codex"). 리뷰는 Claude가 PR 댓글로 하고, 머지는 사람이 한다.
-- Codex는 백그라운드로 돌린다. 실패하면 원인을 사람에게 알린다.
-- 주의 (Windows, 2026-12-08 PR #13에서 겪음)
-  - **진행 확인은 `/codex:status`를 반복하지 않는다.** 상태 확인과 같은 시각에 실행 중이던 Codex 작업이 중단된 일이 있었다. 대신 Codex 작업 폴더의 커밋(`git -C <clone> log`)이나 작업 로그 파일, Codex 대화 기록(`~/.codex/sessions/`)을 본다.
-  - 작업이 중단돼도 플러그인 기록은 '실행 중'으로 남을 수 있다. 오래 진행이 없으면 Codex 대화 기록에서 `turn_aborted`를 확인한다. 이때 `--resume`은 "이전 작업이 실행 중"이라며 실패하므로 남은 단계만 적어 `--fresh`로 다시 맡긴다.
-  - 작업 취소(`codex-companion.mjs cancel`)는 PowerShell에서 실행한다. Git Bash는 `taskkill /PID`의 `/PID`를 경로로 바꿔 실패한다.
-  - Codex가 그림 확인용으로 띄운 Edge가 비정상 종료되면 "msedge.exe 응용 프로그램 오류" 창이 뜬다. 사람에게 [확인]으로 닫아 달라고 하고, Codex가 계속 진행하는지 확인한다.
-- Codex가 이 폴더에서 직접 일하는 동안 Claude가 파일을 바꿔야 하면 git worktree로 옮겨 작업한다.
-- 모델 등 Codex 설정(`~/.codex/config.toml`)은 사람이 정한다.
+- 사람이 "Codex에 넘겨 줘"라고 하면 Claude가 `/codex:rescue`로 Codex에 일을 맡긴다 (작업 메모, Codex PR의 리뷰 지적). 웹(chatgpt.com/codex)에서 사람이 직접 맡겨도 된다.
+- Codex는 임시 clone에 커밋만 한다. 가져오기·push·PR은 Claude가, 머지는 사람이 한다. 리뷰 지적도 Claude가 고치지 않고 Codex에 넘긴다.
+- 절차와 Windows 주의사항: `.claude/skills/delegate-to-codex/SKILL.md`. Codex 설정(`~/.codex/config.toml`)은 사람이 정한다.
 
 ### 브랜치·머지
 - main에 직접 커밋하지 않는다. 작업 단위(모듈 1개 또는 기능 1개)마다 main에서 `feat/<module>-<기능>` 또는 `docs/<주제>` 브랜치를 만든다.
@@ -116,18 +100,11 @@
 
 ### 기록
 - AI가 틀렸던 점, 사람이 직접 고친 점은 Claude가 `docs/ai-log.md`에 기록한다. 도구 열에 Claude Code / Codex를 구분한다.
-- 교차 리뷰에서 나온 지적과 조치도 ai-log에 기록한다. 도구 열은 문제를 만든 쪽, 작업 열에 "○○ 리뷰로 발견"과 PR 번호, 조치 열에 고친 커밋을 적는다.
-- **세션 정리 PR은 하루 한 번으로 묶는다.** 세션 요약 파일은 세션마다 두되, 그날의 세션 요약·ai-log·human-guide·token-log 변경을 PR 하나로 올린다.
-  - 세션 정리 커밋은 그날의 세션 정리 브랜치(`docs/session-YYYY-MM-DD-…`) 하나에 쌓고, PR은 그날 마지막 세션에서 연다.
-  - 그날 정리 PR이 이미 열려 있고 머지 전이면, 다음 세션 정리는 같은 PR에 커밋으로 추가한다. 사람은 그날 세션이 끝났을 때 머지한다.
-  - 예외: 다음 작업이 기다리는 규칙·표기 변경처럼 main에 바로 들어가야 하는 것은 즉시 PR을 연다. 같은 날 정리 커밋이 있으면 함께 올린다.
-- **ai-log는 PR마다 고치지 않고 세션 정리 때 한 번에 기록한다.** 여러 PR이 ai-log 끝에 동시에 행을 붙이면 같은 자리에서 충돌하기 때문이다 (PR #13).
-  - 작업 중에는 지적·조치를 PR 댓글과 PR 본문에만 남긴다 (이것이 기록의 원본).
-  - 세션 정리 PR에서 Claude가 ai-log에 마지막으로 기록된 PR 이후에 머지되거나 닫힌 PR의 리뷰 댓글과 대화 중 발견을 훑어 행을 추가한다. 조치 열에는 고친 커밋을 적는다.
-  - 세션이 갑자기 끝나 기록을 못 했으면 다음 세션 정리 때 같은 방법으로 채운다.
+- 교차 리뷰에서 나온 지적과 조치도 ai-log에 기록한다 (도구 열은 문제를 만든 쪽).
+- **ai-log는 PR마다 고치지 않고 세션 정리 때 한 번에 기록한다** (여러 PR이 끝에 행을 붙이면 충돌, PR #13). 작업 중에는 지적·조치를 PR 댓글과 PR 본문에만 남긴다 (이것이 기록의 원본).
+- **세션 정리 PR은 하루 한 번으로 묶는다** (그날의 `docs/session-YYYY-MM-DD-…` 브랜치 하나, PR은 그날 마지막 세션에서). 다음 작업이 기다리는 규칙·표기 변경은 즉시 PR을 연다.
 - 설계 결정은 AI가 대화를 바탕으로 `docs/decisions.md`에 기록하고 사람이 검토한다. 사람이 내린 결정만 '확정'으로 쓰고, 근거가 확인되지 않은 것은 '검토 중'으로 둔다. AI 제안은 '검토한 대안'이나 '제안'으로 구분한다.
-- 세션 종료 시 `docs/sessions/YYYY-MM-DD-주제.md`에 요약 초안을 남긴다(요청·AI가 한 것·사람의 결정·커밋·토큰·다음 할 일). 대화 원본(jsonl)은 커밋하지 않는다.
-- 세션 종료 시 `docs/human-guide.md`의 '지금 내가 할 일'을 갱신한다.
+- 세션 종료 시 세션 요약(`docs/sessions/`), ai-log, human-guide '지금 내가 할 일', token-log를 갱신한다 (절차: `.claude/skills/session-wrapup/SKILL.md`).
 - **진행 상황은 문서마다 맡은 단위만 적는다** (같은 사실을 두 곳에 쓰면 어긋난다).
   | 문서 | 적는 것 | 갱신 |
   |---|---|---|
@@ -136,7 +113,6 @@
   | `docs/human-guide.md` '지금 내가 할 일' | 사람이 할 행동만 | 세션 종료 시 |
   | `docs/sessions/` '다음 할 일' | AI가 다음에 할 작업 | 세션 종료 시 |
   | `README.md` | 기획·설계·구현된 내용 소개. 진행 상태·주차는 적지 않고 spec §5 링크만 | 소개할 기능이 바뀔 때 |
-- 세션 종료 시 `python scripts/token_report.py --last` 결과를 `docs/token-log.md` 기록표에 한 줄 추가한다.
 
 ## Code Review Rules
 > Codex GitHub 코드 리뷰가 이 절을 리뷰 지침으로 읽는다. Claude가 Codex PR을 리뷰할 때도 같은 기준을 쓴다.
