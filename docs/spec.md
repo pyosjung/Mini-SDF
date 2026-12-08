@@ -43,7 +43,7 @@
   `false`이면 `NO_ORDER`로 멈춘다. MES 연동(2주차) 후 compose에서 `false`로 바꾼다.
 - 시뮬레이터 재시작: 라인 안의 차(재공)는 사라진다. 끝나지 않은 차는 실적 이벤트가 오지 않는다 (작업지시 하달의 `remaining`으로 다시 투입, 아래 dispatch 참고).
 - 기존의 무작위 `IDLE`(자재 결품 흉내)은 없앤다. 대기는 흐름에서만 생긴다.
-- 흐름 계산(버퍼·투입·차 이동)은 `Line` 클래스의 순수 계산으로 두고 MQTT와 분리해 단위 테스트한다.
+- 흐름 계산(버퍼·투입·차 이동)은 `Line` 클래스의 순수 계산으로 두고 MQTT·OPC UA와 분리해 단위 테스트한다.
 
 ## 2. MQTT 토픽 (UNS, D-15)
 
@@ -64,7 +64,7 @@ ISA-95 계층: `msdf`(기업) / `plant1`(사이트) / `{area}`(영역) / `line1`
 
 - 구독 와일드카드 예: 모든 계측 `msdf/plant1/+/line1/+/telemetry`, 모든 알람 `msdf/plant1/+/line1/+/alarm`.
 - gateway 도입 후: OPC UA 서버(시뮬레이터)가 `ts`·`seq`·`unit_id`를 만들고 gateway는 값을 바꾸지 않고 전달한다. `cmd`·`dispatch`는 gateway가 받아 OPC UA로 설비에 쓴다.
-  노드 구성·재연결 처리는 gateway 설계 PR에서 정한다.
+  노드 구성·전달 규칙·재연결 처리는 아래 "OPC UA 연결과 gateway" 절 (D-20). payload 형식은 바뀌지 않는다.
 - 구 토픽(`factory/...`)에서 바꿀 때: 브로커는 `persistence false`라 재시작하면 구 retained 메시지가 사라진다. 전환 검증 때 `docker compose restart mqtt`로 정리한다.
   구 토픽과 새 토픽을 동시에 발행하는 기간은 두지 않는다 (simulator·ingest를 한 PR에서 바꾼다).
 
@@ -131,9 +131,9 @@ MES가 라인에 내린 투입 대기열 **전체**를 retained로 발행한다 
   MQTT만 끊겼다 다시 붙어 retained를 다시 받는 경우도 프로세스가 살아 있으면 재공이 그대로이므로 같은 규칙을 따른다.
 - 목록에서 빠진 작업지시는 더 투입하지 않는다 (취소·보류). 이미 라인 안에 있는 차는 끝까지 간다.
 - 같은 내용을 여러 번 받아도 결과가 같다 (상태 발행이라 중복·재전송에 안전).
-- **기동 대기 (프로세스 시작 직후)**: 시뮬레이터는 기동 후 `SIM_DISPATCH_GRACE_S`(기본 5초, 실제 시간) 동안 **투입하지 않고**,
+- **기동 대기 (프로세스 시작 직후)**: 시뮬레이터는 기동 후 `SIM_DISPATCH_GRACE_S`(기본 10초, 실제 시간. gateway 도입 전 5초) 동안 **투입하지 않고**,
   그동안 받은 dispatch 중 **마지막 것**으로 대기열을 만든다 (그 사이에 온 dispatch는 앞의 것을 통째로 바꾼다. "이미 아는 작업지시" 규칙은 대기가 끝난 뒤부터 적용).
-  - 이유: 기동 직후 먼저 받는 retained dispatch는 오래됐을 수 있다. MES는 `sys/connection/simulator`(또는 gateway)의 `online: true`를 받으면 dispatch를 최신 값으로 다시 발행하므로,
+  - 이유: 기동 직후 먼저 받는 retained dispatch는 오래됐을 수 있다. MES는 `sys/connection/simulator`(gateway 도입 후에는 gateway가 대신 발행, 아래 connection 절)의 `online: true`를 받으면 dispatch를 최신 값으로 다시 발행하므로,
     대기 중에 최신 값이 도착하면 그것이 오래된 값을 대신한다. 재공은 재시작으로 사라졌으므로 최신 `remaining`만큼 투입하면 정확하다.
   - 예: 100대 중 60대 실적, retained는 `remaining: 100`, MES 재발행은 `remaining: 40` → 대기가 끝나면 40대만 투입.
   - 한계: 대기 시간 안에 MES가 다시 발행하지 못하면(MES 정지 등) retained 값으로 투입해 초과 투입될 수 있다. 초과된 차도 실적에 들어가고 MES가 초과 수량으로 보여 준다.
@@ -153,6 +153,113 @@ MES가 라인에 내린 투입 대기열 **전체**를 retained로 발행한다 
 QoS 1, retain. 연결되면 클라이언트가 `online: true`를 발행하고, 정상 종료할 때 `online: false`를 발행한다.
 비정상으로 끊기면 브로커가 미리 등록된 Last Will(`online: false`)을 대신 발행한다.
 - LWT는 접속할 때 미리 맡겨 두므로 그 `ts`는 **접속 시각**이다 (끊긴 시각이 아님). 끊긴 시각은 받는 쪽(ingest)이 받은 시각으로 기록한다.
+- gateway 도입 후 `sys/connection/simulator`는 simulator가 아니라 gateway가 발행한다 (simulator는 MQTT에 붙지 않는다). 뜻은 "gateway가 simulator OPC UA 서버에 연결돼 있는가"다. 아래 절 참고.
+
+### OPC UA 연결과 gateway (D-20)
+gateway 도입 후 simulator는 OPC UA 서버만 열고 MQTT에 붙지 않는다. gateway가 OPC UA 클라이언트이자 MQTT 클라이언트로 둘을 잇는다.
+운영자 CLI(`python -m simulator.control`)는 지금처럼 MQTT로 `cmd`·`dispatch`를 발행하고, gateway가 받아 OPC UA로 전달한다.
+
+```
+simulator (OPC UA 서버) ◀──OPC UA──▶ gateway ◀──MQTT──▶ Mosquitto ◀──▶ ingest · 운영자 CLI · (mes-api, dashboard)
+```
+
+- 라이브러리: `asyncua` (서버·클라이언트 모두). 버전은 구현 PR의 `requirements.txt`에서 고정한다.
+- 엔드포인트: `opc.tcp://simulator:4840/msdf/` (gateway 설정 `OPCUA_URL`). 보안 없음(SecurityPolicy None, 익명 접속).
+  compose 내부망 + 호스트 `127.0.0.1:4840`(UaExpert 확인용). PR 확인용 override(`docker-compose.prtest.yml`)는 이 포트도 열지 않는다. 인증서 보안은 확장 트랙(설비연동).
+- 네임스페이스 URI `urn:msdf:plant1`. 네임스페이스 번호는 고정하지 않고 연결할 때 URI로 찾는다.
+
+#### 주소 공간
+ISA-95 계층을 UNS 토픽과 같은 모양으로 둔다. 라인 전체에 걸친 것(투입 대기열, 실적 버퍼)은 라인 제어기 `LineController`에 둔다.
+```
+Objects
+└─ Plant1
+   ├─ LineController                    라인 제어기
+   │   ├─ BootId      String            시뮬레이터 기동 ID (unit_id 앞부분과 같다)
+   │   ├─ UnitSeq     Int64             마지막으로 생긴 unit 이벤트 순번 (기동마다 0부터)
+   │   ├─ ApplyDispatch(Payload: String) → Result: String
+   │   └─ FetchUnits(After: Int64) → Units: String
+   ├─ Body/Line1/  BODY-01, BODY-02, BODY-03
+   ├─ Paint/Line1/ PAINT-01, PAINT-02
+   └─ Assy/Line1/  ASSY-01, ASSY-02, ASSY-03
+```
+
+설비 객체(예 `ASSY-02`)의 변수와 telemetry 필드:
+
+| 변수 | OPC UA 타입 | telemetry 필드 |
+|---|---|---|
+| `Ts` | DateTime | `ts` |
+| `Seq` | Int64 | `seq` |
+| `Process` | String (고정) | `process` |
+| `Status` | String | `status` |
+| `IdleReason` | String 또는 null | `idle_reason` |
+| `WorkOrderId` | Int64 또는 null | `work_order_id` |
+| `CycleTimeS` | Double 또는 null | `cycle_time_s` |
+| `VibrationMmS` | Double | `vibration_mm_s` |
+| `CurrentA` | Double | `current_a` |
+| `TemperatureC` | Double | `temperature_c` |
+| `GoodTotal` | Int64 | `good_total` |
+| `NgTotal` | Int64 | `ng_total` |
+
+설비 객체의 메서드: `InjectFault()`, `Repair()` (`cmd`의 `fault`·`repair`).
+- NodeId는 문자열: 설비 객체 `s=ASSY-02`, 변수 `s=ASSY-02.VibrationMmS`, 라인 제어기 `s=LineController.FetchUnits`. BrowseName은 위 이름 그대로, 설비 객체의 Description은 설비명(§1).
+- `equipment` 필드는 설비 객체 이름(설비 코드)이다.
+- null은 OPC UA의 Null 값(빈 Variant)으로 둔다. gateway는 JSON `null`로 바꾼다.
+- 모든 변수는 읽기 전용이다. 서버 상태를 바꾸는 것은 메서드뿐이다.
+- 값의 SourceTimestamp는 그 tick의 `Ts`다.
+- **한 tick의 값은 한꺼번에 바뀐다**: simulator는 tick마다 8대의 변수를 쓰는 동안 다른 요청(Read·메서드) 처리에 양보하지 않는다(쓰기 사이에 `await`로 실제로 쉬지 않는다).
+  그래서 gateway가 한 번의 Read로 읽은 값은 모두 같은 tick의 값이다. 구현 PR에서 테스트로 확인한다.
+- 설비 목록: gateway는 연결할 때 `Plant1` 아래를 탐색(browse)해 `Seq` 변수를 가진 객체를 설비로 본다. gateway에는 설비 기준정보를 두지 않는다 (§1의 두 곳에 세 번째 곳을 만들지 않기 위해).
+- simulator 안에서 tick 계산과 메서드 처리는 같은 asyncio 루프 한 스레드에서 돈다 (지금의 `Lock`이 필요 없다). `Line` 계산은 지금처럼 순수 계산으로 둔다.
+
+#### gateway 전달 규칙
+| MQTT 토픽 | 방향 | OPC UA 쪽 | 방식 |
+|---|---|---|---|
+| `telemetry` | OPC UA → MQTT | 설비 변수 | 각 설비 `Seq`를 구독(바뀔 때 알림) → 알림이 온 설비의 변수를 Read 한 번으로 읽어 payload를 만든다 |
+| `status` | OPC UA → MQTT | `Status`·`IdleReason` | telemetry로 읽은 값에서 설비별 직전 발행값과 (`status`, `idle_reason`)이 다를 때 발행 (지금 simulator와 같은 규칙). `ts`는 그 telemetry의 `ts` |
+| `unit` | OPC UA → MQTT | `UnitSeq` 구독 + `FetchUnits` | 아래 "unit 전달" |
+| `cmd` | MQTT → OPC UA | `InjectFault()` / `Repair()` | 받은 순서대로 호출 |
+| `dispatch` | MQTT → OPC UA | `ApplyDispatch(원문)` | 마지막 것만 기억해 호출 |
+| `sys/connection/gateway` | gateway 자신 | - | gateway의 MQTT 연결 (LWT, 기존 connection 규칙) |
+| `sys/connection/simulator` | gateway가 대신 | OPC UA 세션 | 세션이 열리면 `online: true`, 끊긴 것을 알거나 gateway가 정상 종료하면 `online: false` |
+
+- telemetry
+  - 구독 publishing interval 200 ms, `Seq`의 sampling interval 0(바뀔 때마다).
+  - 설비별로 직전에 발행한 `seq`보다 큰 것만 발행한다 (재연결·중복 알림으로 같은 값을 두 번 보내지 않기 위해).
+    Read 사이에 tick이 넘어가 알림보다 큰 `Seq`를 읽으면 읽은 값을 발행한다. 그래서 건너뛴 `seq`는 ingest의 seq 누락 경고로 드러난다.
+  - `ts`는 `Ts`를 UTC ISO 8601 밀리초 `+00:00` 형식 문자열로 쓴다 (지금 simulator와 같은 형식). 나머지 값은 그대로 옮긴다.
+  - QoS 0. MQTT가 끊겨 있는 동안의 telemetry는 버린다 (지금과 같다).
+- unit 전달 (simulator가 살아 있는 동안은 잃지 않는다)
+  - simulator는 unit 이벤트가 생길 때마다 `UnitSeq`를 1 올리고, 최근 `SIM_UNIT_BUFFER`(기본 1000)건을 메모리에 둔다 (속도 10배에서 약 1.5시간분).
+  - `FetchUnits(After)`: 순번이 `After`보다 큰 이벤트를 오래된 순으로 최대 100건, JSON 배열 문자열로 돌려준다. 원소는 unit payload에 `unit_seq`를 더한 것이다.
+    gateway는 `unit_seq`를 빼고 unit payload 그대로 발행한다 (QoS 1).
+  - gateway는 브로커가 받았다고 확인(QoS 1 PUBACK)한 이벤트까지만 자기 위치 `acked`를 올리고, 빈 배열이 올 때까지 다시 부른다.
+    부르는 때: `UnitSeq` 변경 알림, OPC UA 세션이 열린 직후, MQTT가 다시 연결된 직후.
+  - `After + 1`이 버퍼의 가장 오래된 순번보다 작으면 그만큼은 버퍼에서 밀려나 잃은 것이다. gateway가 잃은 수를 경고 로그로 남긴다.
+  - 중복: gateway가 재시작했거나 PUBACK 전에 끊기면 같은 이벤트를 다시 보낼 수 있다. ingest가 `unit_id` 고유 인덱스로 무시한다 (최소 한 번 전달).
+  - simulator 재시작은 `BootId`가 바뀐 것으로 안다. 그러면 `acked`를 0으로 되돌린다. 재시작 전에 보내지 못한 이벤트는 재공과 함께 사라진다 (dispatch의 `remaining`으로 다시 투입).
+- cmd: OPC UA가 끊겨 있으면 쌓지 않고 버리고 경고 로그를 남긴다 (늦게 도착한 고장 주입이 나중에 실행되지 않게). 모르는 설비·명령도 로그만 남긴다.
+- dispatch: gateway는 마지막으로 받은 payload를 원문 그대로 기억하고 `ApplyDispatch`로 넘긴다. OPC UA 세션이 새로 열릴 때마다 기억한 것을 다시 넘긴다.
+  끊긴 동안 여러 번 받으면 마지막 것만 넘긴다 (상태 발행이므로). 해석·기동 대기·"이미 아는 작업지시" 규칙은 simulator가 dispatch 절 그대로 따른다.
+  gateway만 다시 붙는 경우는 dispatch 절의 "MQTT만 끊겼다 다시 붙는 경우"와 같다 (simulator 프로세스가 살아 있어 재공이 그대로).
+- connection과 MES 재발행 (D-14 기동 대기)
+  - MES는 `sys/connection/simulator`의 `online: true`를 받으면 dispatch를 다시 발행한다 (2주차). gateway만 다시 붙어도 발행되지만 dispatch는 상태라 중복에 안전하다.
+  - gateway가 비정상 종료하면 `sys/connection/simulator`는 마지막 값으로 남는다. `sys/connection/gateway`가 `online: false`이면 simulator 상태는 "알 수 없음"으로 본다.
+- 동시성: gateway는 asyncio로 OPC UA를 다루고 MQTT는 paho(별도 스레드)를 쓴다. paho 콜백은 받은 메시지를 asyncio 큐로 넘기기만 한다.
+- 순수 로직과 I/O 분리: 읽은 값 → telemetry·status payload 변환, `seq` 중복 판정, `acked`·`BootId` 처리, simulator의 unit 버퍼(`FetchUnits` 계산)는 순수 함수/클래스로 두고 단위 테스트한다.
+  OPC UA 연동은 테스트 안에서 같은 프로세스에 asyncua 서버를 띄워 통합 테스트한다 (Docker 불필요, CI에서 돈다).
+
+#### 장애·재시작
+재연결은 1초 간격으로 계속 시도한다 (로컬 서버 1대라 점점 늘리는 방식은 쓰지 않는다).
+
+| 상황 | gateway 동작 | 데이터 |
+|---|---|---|
+| simulator 재시작 | 세션 끊김 → `simulator` offline → 재연결 → 새 `BootId`이므로 설비별 `seq` 기준·`acked`·직전 status를 지운다 → 기억한 dispatch를 넘기고 `simulator` online → MES가 최신 dispatch를 다시 발행 → 기동 대기 안에 도착 | 재공·보내지 못한 unit은 사라진다. `seq`는 1부터 (ingest가 재시작으로 인식) |
+| gateway 재시작 | simulator는 계속 생산한다 | 꺼진 동안 telemetry는 빈다 (ingest seq 누락 경고). status는 다시 켜질 때 모두 다시 발행(retain). unit은 버퍼 안이면 `FetchUnits(0)`으로 되찾는다 (중복은 ingest가 무시). dispatch는 retained로 다시 받아 넘긴다 |
+| OPC UA 연결만 끊김 | `simulator` offline → 재연결. `BootId`가 같으면 기준을 유지한다 | telemetry 빈 구간, unit은 되찾는다 |
+| MQTT 끊김 | paho가 다시 연결. `acked`는 올리지 않는다 | telemetry는 버린다. unit은 재연결 후 다시 가져와 보낸다. retained dispatch는 재연결 때 다시 받는다 |
+
+- 기동 대기 `SIM_DISPATCH_GRACE_S` 기본값을 5초에서 10초로 늘린다: simulator 기동 → gateway 재연결(최대 1초 간격) → 기억한 dispatch 전달 → `online` → MES 재발행 → 전달이 모두 대기 안에 끝나야 한다. 구현 PR의 Docker 확인에서 실제 걸린 시간을 잰다.
+- 한계: simulator 버퍼(1000건)를 넘게 gateway가 꺼져 있으면 unit 이벤트를 잃는다 (설비 `good_total`·`ng_total` 차분으로 빠진 수를 안다). gateway가 꺼져 있는 동안 cmd는 전달되지 않는다.
 
 ## 3. Rule 알람 (ingest)
 
@@ -204,7 +311,7 @@ PHM(3주차)의 목표는 **이 Rule 알람보다 먼저** 이상을 감지하�
 | 모듈 | 폴더 | 상태 |
 |---|---|---|
 | 라인 시뮬레이터 | `simulator/` | 1주차 완료, seq·LWT, UNS 토픽·라인 흐름(버퍼·대기 이유·`unit` 이벤트)·작업지시 하달(dispatch·기동 대기·CLI) 구현 (다음: OPC UA 서버) |
-| OPC UA 게이트웨이 | `gateway/` | 1주차 남음 |
+| OPC UA 게이트웨이 | `gateway/` | 설계만 됨 (주소 공간·전달 규칙·장애 처리, §2 "OPC UA 연결과 gateway", D-20). 구현 남음 (simulator의 OPC UA 서버 전환 포함) |
 | 수집·Rule 엔진 | `ingest/` | 1주차 완료, spool·seq 누락 감지·LWT, UNS 구독·설비별 알람 토픽·`idle_reason`·`work_order_id` 저장·`unit` → `production_unit` 저장 구현 |
 | MES API | `mes-api/` | 2주차 |
 | 대시보드 | `dashboard/` | 3주차 |
