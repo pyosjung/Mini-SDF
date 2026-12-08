@@ -40,6 +40,13 @@ AI(Claude Code, Codex)와 함께 작업하며 생긴 판단과 수정 기록. �
 | 2026-12-08 | Claude Code | spec §3 spool 한도 (Codex 설계 점검 #7로 발견, PR #26) | spec은 "가장 오래된 파일부터 버린다"인데 코드는 `.failed`를 먼저 지우고 방금 저장한 묶음은 남김. D-7·D-9 확인 방법이 Docker 확인 뒤에도 '(예정)' | spec·ingest README를 코드에 맞추고 D-7·D-9에 PR #1 작동 테스트 단계 기록 (e71a8a1) |
 | 2026-12-08 | Claude Code | spec 유실 한계 문구 (PR #26, 커밋 전 코드 확인으로 발견) | "ingest가 꺼진 동안 QoS 0이라 못 받는다"로 썼으나 `unit`·connection은 QoS 1이어도 persistent session이 없어 못 받음 → 원인을 잘못 적을 뻔함 | 코드의 publish·subscribe QoS를 grep으로 확인하고 "persistent session 없음"으로 수정 (e71a8a1) |
 
+| 2026-12-08 | Claude Code | UNS 구현 (PR #29, spec 경계값 테스트로 발견) | 1초 스텝으로 열화도·작업 진행률을 더하면 부동소수 합이 1.0에 못 미쳐, 고장 후 정확히 1800초에 DOWN이 되지 않고 10초 사이클이 10번째 스텝에 끝나지 않음 | 판정에 허용오차 1e-9를 두고 경계 테스트 2개 추가 (cb5f9b2) |
+| 2026-12-08 | Claude Code | UNS 구현 (PR #29, 커밋 전 자체 확인으로 발견) | CLI `dispatch`가 retained 값을 MQTT 콜백 안에서 파싱하도록 짬. 파싱이 실패하면 콜백 스레드가 죽고 2초 대기 후 빈 목록으로 보여, 기존 작업지시를 지운 목록을 발행할 수 있었음 | 받은 바이트만 저장하고 밖에서 파싱. 잘못된 retained면 추가를 거절하도록 수정, 테스트 추가 (cb5f9b2) |
+| 2026-12-08 | Claude Code | UNS 구현 (PR #29, 커밋 전 자체 확인으로 발견) | ingest 알람 토픽의 영역을 `area_of[설비]`로 바로 꺼내도록 짬. `process` 필드가 없는 telemetry가 오면 KeyError로 메인 루프가 멈출 수 있었음 | 설비 코드 앞부분으로 대신 정하는 `alarm_process`로 바꾸고 테스트 추가 (cb5f9b2) |
+| 2026-12-08 | Claude Code | D-19 Docker 확인 절차 (Codex 리뷰로 발견, [PR #30](https://github.com/pyosjung/Mini-SDF/pull/30)) | 별도 compose 프로젝트(`-p msdf-prtest`)면 사람의 스택과 격리된다고 적었으나, `-p`는 이름만 바꾸고 호스트 포트(1883·9001·5432)는 그대로라 동시에 띄우면 충돌함 | 포트를 열지 않는 `docker-compose.prtest.yml`(`ports: !reset []`)을 추가하고 AGENTS.md·D-19 명령 수정 (8393ea1) |
+| 2026-12-08 | Claude Code | PR #29 머지 확인 (자체 확인으로 발견) | 사람이 "머지했다"고 했으나 PR은 OPEN이었음 (머지 확인 단계 미완료로 보임) | `gh pr view`로 상태를 확인하고 사람에게 다시 머지를 요청. 머지 보고를 받으면 상태를 확인한다 |
+| 2026-12-08 | Claude Code | OPC UA·gateway 설계 (Codex 리뷰로 발견, [PR #31](https://github.com/pyosjung/Mini-SDF/pull/31)) | `sys/connection/simulator`를 OPC UA 세션이 바뀔 때만 발행하도록 설계함. 브로커만 재시작하면(`persistence false`) retained 상태가 사라진 채로 남고, MES의 dispatch 재발행도 일어나지 않음 | MQTT 재연결 때 connection 2종을 다시 발행하도록 보강. 같은 원인으로 사라지는 retained status 재발행, 기억한 dispatch 유지도 함께 추가 (258cfb8) |
+
 ## 작성 요령
 - 프롬프트 원문보다 **무엇을 요청했고, 어디가 틀렸고, 어떻게 확인했는지**를 쓴다.
 - "테스트로 잡았다", "명세와 비교해서 잡았다", "직접 실행해 보고 잡았다"처럼 검증 방법을 남긴다.
