@@ -5,6 +5,7 @@ The server runs in this process on a free local port, so the test needs no Docke
 import asyncio
 import json
 import socket
+import threading
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -201,6 +202,66 @@ def test_fetch_units_and_unit_seq():
         assert await fetch(4) == []
 
     run_with_server(scenario, unit_buffer=3)
+
+
+def test_methods_run_on_the_tick_loop_thread(monkeypatch):
+    """asyncua runs non-async callbacks in a thread pool; ours must run on the event loop thread,
+    like the tick, so a method never sees the Line or the unit buffer half-updated (Codex review, PR #33)."""
+
+    async def scenario(server, client, ns):
+        loop_thread = threading.get_ident()
+        seen = []
+        m = server.line.by_code["ASSY-02"]
+        for target, name in ((m, "inject_fault"), (m, "repair"), (server.units, "fetch"), (server.line.orders, "apply")):
+            original = getattr(target, name)
+
+            def recorder(*args, _original=original, _name=name, **kwargs):
+                seen.append((_name, threading.get_ident()))
+                return _original(*args, **kwargs)
+
+            monkeypatch.setattr(target, name, recorder)
+        ctl = client.get_node(ua.NodeId("LineController", ns))
+        await machine(client, ns, "ASSY-02").call_method(f"{ns}:InjectFault")
+        await machine(client, ns, "ASSY-02").call_method(f"{ns}:Repair")
+        await ctl.call_method(f"{ns}:FetchUnits", ua.Variant(0, ua.VariantType.Int64))
+        await ctl.call_method(f"{ns}:ApplyDispatch", ua.Variant('{"orders": []}', ua.VariantType.String))
+        assert sorted(n for n, _ in seen) == ["apply", "fetch", "inject_fault", "repair"]
+        assert {t for _, t in seen} == {loop_thread}
+
+    run_with_server(scenario)
+
+
+def test_fetch_during_production_returns_consecutive_units():
+    """Fetching while ticks add events: every batch is consecutive, so acking its last one loses nothing."""
+
+    async def scenario(server, client, ns):
+        ctl = client.get_node(ua.NodeId("LineController", ns))
+        stop = asyncio.Event()
+
+        async def producer():
+            n = 0
+            while not stop.is_set():
+                n += 1
+                event = {"ts": "t", "unit_id": f"B-{n}", "work_order_id": None, "vehicle_model": None,
+                         "equipment": "ASSY-03", "result": "GOOD"}
+                await server.publish_tick(NOW, [], [event])
+                await asyncio.sleep(0)
+
+        task = asyncio.create_task(producer())
+        acked = 0
+        try:
+            for _ in range(100):
+                got = json.loads(await ctl.call_method(f"{ns}:FetchUnits", ua.Variant(acked, ua.VariantType.Int64)))
+                seqs = [e["unit_seq"] for e in got]
+                assert seqs == list(range(acked + 1, acked + 1 + len(seqs))), seqs
+                if seqs:
+                    acked = seqs[-1]
+        finally:
+            stop.set()
+            await task
+        assert acked > 0
+
+    run_with_server(scenario, unit_buffer=100000)
 
 
 # ----- one tick at a time -----

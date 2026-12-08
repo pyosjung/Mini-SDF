@@ -154,19 +154,22 @@ class LineServer:
 
     # ----- methods -----
 
+    # All callbacks are `async def`: asyncua runs plain functions in a thread pool, which would let a
+    # method touch the Line or the unit buffer while a tick is writing them (Codex review, PR #33).
+
     def _cmd(self, code: str, command: str):
         @uamethod
-        def call(parent):
+        async def call(parent):
             log.info(handle_command(self.line, {"command": command, "equipment": code}))
 
         return call
 
-    def _apply_dispatch(self, parent, payload: str) -> str:
+    async def _apply_dispatch(self, parent, payload: str) -> str:
         result = handle_dispatch(self.line, payload.encode("utf-8"))
         log.info(result)
         return result
 
-    def _fetch_units(self, parent, after: int) -> str:
+    async def _fetch_units(self, parent, after: int) -> str:
         return json.dumps(self.units.fetch(after), ensure_ascii=False)
 
     # ----- tick -----

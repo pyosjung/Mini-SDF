@@ -72,16 +72,16 @@ class FakeSimulator:
 
     def _recorder(self, code, method):
         @uamethod
-        def call(parent):
+        async def call(parent):
             self.calls.append((code, method))
 
         return call
 
-    def _apply_dispatch(self, parent, text: str) -> str:
+    async def _apply_dispatch(self, parent, text: str) -> str:
         self.dispatches.append(text)
         return "applied"
 
-    def _fetch_units(self, parent, after: int) -> str:
+    async def _fetch_units(self, parent, after: int) -> str:
         return json.dumps([u for u in self.units if u["unit_seq"] > after][:100])
 
     async def _write(self, nid: str, variant: ua.Variant) -> None:
