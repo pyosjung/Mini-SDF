@@ -20,9 +20,12 @@
 - 설정은 환경변수로 받고 기본값을 둔다. 비밀번호를 코드에 하드코딩하지 않는다(`.env`, `.env.example`).
 - 시간은 항상 UTC `datetime` (timezone-aware).
 - 커밋 전 확인: `python -m pytest` 와 `ruff check .` 통과.
+- 코드가 있는 모듈 폴더에는 사람용 설명서 `<module>/README.md`를 둔다 (코드를 읽지 않고 동작을 이해하는 용도: 하는 일, 숫자·기준, 장애 처리, 설정, 파일 지도).
+  동작·토픽·설정·기준값을 바꾸는 PR은 같은 PR에서 이 README도 고친다. 새 모듈을 만들 때 함께 만든다.
 
 ## 토큰 절약
 - 시작 시 `docs/roadmap.md`의 일정표, `docs/sessions/`의 가장 최근 파일의 '다음 할 일', `docs/spec.md`, 작업할 모듈 폴더만 읽는다. 저장소 전체 탐색 금지.
+- 모듈 `README.md`는 사람용이다. AI는 코드를 읽고, README는 고칠 때만 연다.
 - `.venv/`, `node_modules/`, `dist/`, lock 파일, 로그는 읽지 않는다. 큰 파일은 검색하거나 필요한 줄만 읽는다.
 - 명령 출력은 짧게: `pytest -q --tb=short`, `ruff check --output-format concise`, 그 외 긴 출력은 `2>&1 | head -c 4000`.
 - 응답은 바뀐 점과 확인 결과만. 작성한 코드를 다시 출력하지 않는다.
@@ -115,6 +118,7 @@
 
 - `docs/spec.md`와 다른 토픽·payload·테이블·필드가 있으면 지적한다 (spec을 먼저 고쳤는지 확인).
 - 새 로직에 단위 테스트가 없으면 지적한다.
+- 모듈의 동작·토픽·설정·기준값이 바뀌었는데 그 모듈의 `README.md`가 그대로면 지적한다.
 - 계산 로직이 I/O(MQTT·DB·파일)와 섞여 있으면 지적한다.
 - `docs/decisions.md`의 확정된 결정과 어긋나면 해당 D-번호를 들어 지적한다.
 - Python 3.10에서 동작하지 않는 문법·라이브러리(`StrEnum`, `tomllib` 등), 하드코딩된 비밀번호, timezone 없는 `datetime`을 지적한다.
