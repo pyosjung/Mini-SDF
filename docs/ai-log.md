@@ -30,6 +30,8 @@ AI(Claude Code, Codex)와 함께 작업하며 생긴 판단과 수정 기록. �
 | 2026-12-08 | Claude Code | 설계 문서 일관성 (Codex 설계 점검으로 발견, [PR #19](https://github.com/pyosjung/Mini-SDF/pull/19) #7) | spec §3은 spool 용량 초과 시 "가장 오래된 파일부터" 버린다고 했지만 구현은 `.failed`를 먼저 지우고 방금 묶음은 남김. D-9는 Docker 확인을 마쳤는데 '예정'으로 남음. overview의 "최대 1초 유실"이 ingest 중단 중 QoS 0 유실을 빠뜨림 | 정정 PR 예정 (다음 할 일) |
 | 2026-12-08 | Claude Code | 작업지시 하달 설계 (Codex 리뷰로 발견, [PR #20](https://github.com/pyosjung/Mini-SDF/pull/20) P2) | 재시작 직후 오래된 retained dispatch를 먼저 받으면 그 작업지시가 "이미 아는 것"이 되어 MES가 다시 보낸 최신 `remaining`을 무시. D-14에 적은 완화책이 작동하지 않음 | 기동 후 `SIM_DISPATCH_GRACE_S` 동안 투입을 미루고 마지막 dispatch 사용 (2d8d2f1) |
 | 2026-12-08 | Claude Code | 실적 방식 설명 (대화 중 사람 질문으로 코드 확인하다 발견) | 실적 방식 A를 "검사 공정 카운트"로 설명했으나 시뮬레이터에 검사 공정이 없음. 코드를 읽기 전에 일반론으로 설명함 | 시뮬레이터 코드를 읽고 "마지막 설비 ASSY-03"으로 정정 |
+| 2026-12-08 | Claude Code | 모듈 설명서 고장 시간표 ([PR #22](https://github.com/pyosjung/Mini-SDF/pull/22), 작성 중 자체 계산으로 발견) | 온도 70℃ 도달을 식만 보고 "약 2.5분"으로 어림함. 온도는 가상 120초 늦게 따라가서 실제는 약 2.7분 | `equipment.py` 식을 노이즈 없이 돌려 확인 후 정정(커밋 전). Codex 리뷰 지적 없음 |
+| 2026-12-08 | Claude Code | 모듈 설명서 작업 마무리 답변 (사람이 지적) | 도구 작업 뒤 마무리 답변을 영어로 씀. 사람이 "대답을 한글로" 요청 | 한국어로 다시 답함. 항상 한국어로 답하도록 Claude 메모리에 기록 |
 
 ## 작성 요령
 - 프롬프트 원문보다 **무엇을 요청했고, 어디가 틀렸고, 어떻게 확인했는지**를 쓴다.
