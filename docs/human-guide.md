@@ -51,11 +51,12 @@
 - **작업 중**: 결정이 필요하면 AI가 묻는다. 이해 안 되는 설명은 바로 되묻는다. (되물어서 AI 오류를 잡은 사례가 `docs/ai-log.md`에 있다)
 - **끝**: "세션 정리해 줘"라고 하면 세션 요약·토큰 기록을 남긴다.
 
-## 지금 내가 할 일 (2026-12-08 CI·UNS 구현 세션 종료 기준)
-- [ ] 오늘 세션 정리 PR은 오늘 마지막 세션에서 열린다. 열리면 확인하고 머지 (오늘 세션 기록이 같은 브랜치 `docs/session-2026-12-08-ci-uns`에 쌓임)
-- [ ] 내 환경에서 `docker compose down -v` → `docker compose up --build -d` (PR #29 스키마 변경, 기존 DB 데이터 지워짐)
-- [ ] 새 세션을 열고 (`/clear`) "OPC UA 설계 PR 만들어 줘" → 설계 PR 리뷰 후 머지, 이어서 구현 PR
-- [ ] 1주차 끝(12-14) 통합 시연 1회 (D-19): 직접 띄워 고장 → 알람 → 실적 흐름을 해 보고, roadmap 일정표 '실제 완료'를 함께 확인
+## 지금 내가 할 일 (2026-12-08 OPC UA 설계 세션 종료 기준)
+- [ ] 세션 정리 PR(`docs/session-2026-12-08-ci-uns`, 12-08 세션 두 개 묶음) 확인하고 머지
+- [ ] 내 환경에서 `docker compose down -v` → `docker compose up --build -d` (PR #29 스키마 변경, 기존 DB 데이터 지워짐. 아직 안 했으면)
+- [ ] 새 세션을 열고 (`/clear`) "OPC UA 구현 PR 만들어 줘" → Codex 리뷰가 최신 커밋에 달리면 머지
+- [ ] `docs/study/opcua-gateway.md` 읽어 보기 (OPC UA 구조, unit·cmd·dispatch, 기동 대기 10초, handshake를 고른 이유). 이해 안 되는 곳은 물어보기
+- [ ] 1주차 끝(12-14) 통합 시연 1회 (D-19): 직접 띄워 고장 → 알람 → 실적 흐름을 해 보고, roadmap 일정표 '실제 완료'를 함께 확인. OPC UA 구현이 머지됐으면 UaExpert로 설비 노드도 열어 보기
 - [ ] 모듈 설명서 읽어 보기: `simulator/README.md`(라인 흐름·작업지시 절이 새로 생김) → `ingest/README.md` → `db/README.md`. 이해 안 되는 곳은 물어보기
 - [ ] PR #29 본문의 "spec에 적지 않은 세부" 3가지가 생각과 맞는지 (`good_total` 세는 시점, 작업지시 차 먼저 투입, `work_order` 라인 단위 전환은 2주차)
 - [ ] 새 README를 GitHub 첫 화면에서 훑어보기 (overview를 합친 결과, 그림 6장)
@@ -67,5 +68,6 @@
 
 ## 공부 자료
 - `docs/study/docker-test.md` — Docker 작동 테스트 과정과 개념
+- `docs/study/opcua-gateway.md` — OPC UA 연결과 gateway 설계를 쉽게 풀어 쓴 것
 - `docs/ai-log.md` — AI가 틀렸던 점과 어떻게 잡았는지 (면접 근거)
 - `docs/decisions.md` — 왜 이렇게 만들었는지

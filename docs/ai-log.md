@@ -45,6 +45,7 @@ AI(Claude Code, Codex)와 함께 작업하며 생긴 판단과 수정 기록. �
 | 2026-12-08 | Claude Code | UNS 구현 (PR #29, 커밋 전 자체 확인으로 발견) | ingest 알람 토픽의 영역을 `area_of[설비]`로 바로 꺼내도록 짬. `process` 필드가 없는 telemetry가 오면 KeyError로 메인 루프가 멈출 수 있었음 | 설비 코드 앞부분으로 대신 정하는 `alarm_process`로 바꾸고 테스트 추가 (cb5f9b2) |
 | 2026-12-08 | Claude Code | D-19 Docker 확인 절차 (Codex 리뷰로 발견, [PR #30](https://github.com/pyosjung/Mini-SDF/pull/30)) | 별도 compose 프로젝트(`-p msdf-prtest`)면 사람의 스택과 격리된다고 적었으나, `-p`는 이름만 바꾸고 호스트 포트(1883·9001·5432)는 그대로라 동시에 띄우면 충돌함 | 포트를 열지 않는 `docker-compose.prtest.yml`(`ports: !reset []`)을 추가하고 AGENTS.md·D-19 명령 수정 (8393ea1) |
 | 2026-12-08 | Claude Code | PR #29 머지 확인 (자체 확인으로 발견) | 사람이 "머지했다"고 했으나 PR은 OPEN이었음 (머지 확인 단계 미완료로 보임) | `gh pr view`로 상태를 확인하고 사람에게 다시 머지를 요청. 머지 보고를 받으면 상태를 확인한다 |
+| 2026-12-08 | Claude Code | OPC UA·gateway 설계 (Codex 리뷰로 발견, [PR #31](https://github.com/pyosjung/Mini-SDF/pull/31)) | `sys/connection/simulator`를 OPC UA 세션이 바뀔 때만 발행하도록 설계함. 브로커만 재시작하면(`persistence false`) retained 상태가 사라진 채로 남고, MES의 dispatch 재발행도 일어나지 않음 | MQTT 재연결 때 connection 2종을 다시 발행하도록 보강. 같은 원인으로 사라지는 retained status 재발행, 기억한 dispatch 유지도 함께 추가 (258cfb8) |
 
 ## 작성 요령
 - 프롬프트 원문보다 **무엇을 요청했고, 어디가 틀렸고, 어떻게 확인했는지**를 쓴다.
