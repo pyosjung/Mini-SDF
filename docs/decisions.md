@@ -79,8 +79,8 @@ AI가 대화를 바탕으로 쓰고 사람이 검토한다. 결정은 사람이 
 - 검토한 대안
   - 방법 B: QoS 1 + persistent session + manual ack. 수신 큐까지 보호되지만 시뮬레이터·Mosquitto 설정까지 바뀐다 → 확장 트랙(무손실 수집)
   - 메모리 버퍼만: ingest가 죽으면 사라진다.
-- 감수한 점: ingest가 죽으면 수신 큐에 있던 최대 1초분은 사라진다. 스키마가 바뀌어 로컬 DB 볼륨을 한 번 초기화해야 한다.
-- 확인 방법: 단위 테스트(spool·delivery). Docker에서 DB 중지 → ingest 강제 종료 → 재기동 후 빈 시간대가 없는지 확인 (예정).
+- 감수한 점: ingest가 죽으면 수신 큐에 있던 최대 1초분은 사라진다. ingest가 꺼져 있는 동안 발행된 메시지도 persistent session이 없어 받지 못한다. 스키마가 바뀌어 로컬 DB 볼륨을 한 번 초기화해야 한다.
+- 확인 방법: 단위 테스트(spool·delivery). Docker에서 DB 중지 → ingest 강제 종료 → 재기동 후 빈 시간대가 없는지 확인 — PR #1 작동 테스트 단계 3~5에서 확인함 (`docs/study/docker-test.md`).
 
 ### D-8 Kafka는 MVP에 넣지 않음 (2026-12-08) — 확정
 - 상황: 재생이 되는 Kafka를 처음부터 쓰면 D-1의 약점이 없어지지 않나 검토했다.
@@ -94,7 +94,7 @@ AI가 대화를 바탕으로 쓰고 사람이 검토한다. 결정은 사람이 
 - 결정: telemetry에 설비별 `seq`를 넣고 ingest가 누락 구간을 경고 로그로 남긴다. simulator·ingest는 `factory/connection/{client_id}`에 online/offline을 retain으로 남기고, 비정상 종료 시 브로커가 LWT로 offline을 발행한다.
 - 세부: seq 누락은 DB 컬럼 없이 로그로만 남긴다. seq가 작아지면 재시작으로 보고 기준을 다시 잡는다.
 - 검토한 대안: seq를 DB 컬럼으로 저장 — 유실 통계를 질의할 수 있지만 지금은 로그로 충분하다고 봤다.
-- 확인 방법: 단위 테스트. Docker에서 시뮬레이터를 강제 종료하면 offline이 오는지 확인 (예정).
+- 확인 방법: 단위 테스트. Docker에서 시뮬레이터를 강제 종료하면 offline이 오는지 확인 — PR #1 작동 테스트 단계 6(LWT)·7(재시작 시 seq 기준 재설정)에서 확인함 (`docs/study/docker-test.md`).
 
 ### D-10 시스템 모니터링 프로그램은 보류 (2026-12-08) — 확정
 - 상황: 시스템 문제를 쉽게 파악하는 프로그램을 따로 만들지 검토했다.
