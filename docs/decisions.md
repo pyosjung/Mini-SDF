@@ -232,3 +232,39 @@ AI가 대화를 바탕으로 쓰고 사람이 검토한다. 결정은 사람이 
   - CI에서 compose 통합 테스트 자동화: 효과는 크지만 지금은 시간이 든다. 시연 흐름이 굳은 뒤(3~4주차) 다시 검토한다.
 - 감수한 점: 구현한 AI가 Docker 결과까지 확인하므로 자기 검증이 된다. 기대 결과를 실행 전에 적게 하고, 다른 AI가 리뷰하며, 주차 끝 사람 시연으로 보완한다.
 - 확인 방법: 주차 끝 시연에서 PR 단계에서 놓친 결함이 나오면 ai-log에 남기고, 2주차 끝에 이 방식을 유지할지 본다.
+
+### D-20 OPC UA 주소 공간과 gateway 전달 규칙 (2026-12-08) — 확정
+- 상황: D-5로 설비(OPC UA 서버) → gateway → MQTT 구조를 정했지만 라이브러리·노드 구성·이벤트 전달·재연결 처리가 비어 있었다. simulator가 MQTT를 직접 쓰던 일(telemetry·status·unit 발행, cmd·dispatch 수신, 연결 상태)을 OPC UA 너머로 옮겨야 한다.
+- 결정 (사람, 2026-12-09: 아래 세 가지. 나머지 세부는 AI 제안이며 설계 PR 머지로 확정): spec.md §2 "OPC UA 연결과 gateway"
+  - 사람 결정 ① 실적(unit)은 OPC UA 이벤트가 아니라 handshake 방식(`UnitSeq` + `FetchUnits`)으로 전달한다.
+  - 사람 결정 ② 기동 대기 `SIM_DISPATCH_GRACE_S` 기본값을 10초로 한다 (gateway 재연결·MES 재발행이 대기 안에 끝나도록).
+  - 사람 결정 ③ OPC UA 보안(인증서)은 확장 트랙에서 한다. MVP는 익명 + `127.0.0.1:4840`.
+  - 라이브러리 `asyncua` (서버·클라이언트 모두 Python). 보안 없음(익명), 인증서는 확장 트랙.
+  - 주소 공간은 UNS와 같은 ISA-95 모양(`Plant1/{Area}/Line1/{설비}`). 설비마다 telemetry 필드를 변수로 하나씩 두고, 라인 전체에 걸친 것은 `LineController`에 둔다. 서버 상태를 바꾸는 것은 메서드뿐이다.
+  - telemetry: `Seq` 구독 → 설비 변수 Read 한 번. simulator가 한 tick의 값을 양보 없이 한꺼번에 써서 Read 결과가 같은 tick이 되게 한다.
+  - unit: `UnitSeq` 구독 + `FetchUnits(After)` 메서드로 가져오고, 브로커 PUBACK을 받은 순번까지만 위치를 올린다. simulator는 최근 1000건을 버퍼에 둔다. 중복은 ingest의 `unit_id` 고유 인덱스가 막는다.
+  - cmd는 메서드 호출(끊김 중에는 버림), dispatch는 마지막 원문을 기억해 세션마다 다시 넘긴다.
+  - `sys/connection/simulator`는 gateway가 OPC UA 세션 상태로 대신 발행한다. MES 재발행 조건은 이 토픽의 `online: true` 그대로다.
+  - 재연결 1초 간격 고정, `SIM_DISPATCH_GRACE_S` 기본값 5 → 10초.
+- 이유
+  - 변수를 필드별로 두면 UaExpert에서 설비 계측값이 실제 PLC 태그처럼 보인다 (D-5의 목적: 설비 연동 시연).
+  - `FetchUnits`는 현장에서 PLC 실적을 상위 시스템이 읽고 확인하는 handshake 방식과 같은 구조다. 생산 실적처럼 잃으면 안 되는 데이터는 handshake가 흔하고, OPC UA 이벤트(Alarms & Conditions)는 주로 알람 통보에 쓴다. 현장 조언대로 비트 대신 늘어나는 번호(`UnitSeq`)를 확인 신호로 쓴다 (AI 조사, 벤더 문서·포럼 기준이라 통계는 아님. 출처는 `docs/study/opcua-gateway.md` 7절). gateway가 잠깐 꺼져도 실적(대수)을 잃지 않는다. 실적은 MES 숫자와 바로 이어져 telemetry보다 손실 비용이 크다.
+  - dispatch는 상태(retained)라 마지막 것만 다시 넘기면 되고, cmd는 명령이라 늦게 실행되면 위험하므로 쌓지 않는다.
+  - 설비 목록을 browse로 얻어 기준정보 사본을 하나 더 만들지 않는다.
+- 검토한 대안
+  - 라이브러리: python-opcua(asyncua의 이전 동기 버전, 유지보수 중단), open62541(C, Python 바인딩 미성숙), node-opcua(다른 언어 추가), Eclipse Milo(Java).
+  - telemetry를 JSON 문자열 변수 하나로: 원자적이지만 OPC UA 데이터 모델을 쓰는 의미가 없다.
+  - telemetry를 사용자 정의 구조체 타입(ExtensionObject) 변수 하나로: 원자적이고 표준적이지만 서버·클라이언트가 타입 정의를 공유하고 UaExpert 해석까지 맞춰야 해 1주 안에 위험하다 → 확장 후보.
+  - 모든 변수를 각각 구독: 알림이 tick 경계와 맞지 않아 필드가 섞인 payload가 나올 수 있다.
+  - 1초 주기 폴링: 단순하지만 tick과 주기가 어긋나 빠지거나 겹친다. 구독(OPC UA의 기본 방식)을 보여 주는 의미도 없다.
+  - OPC UA SetTriggering(트리거 항목이 다른 항목 보고를 일으킴): 이 용도에 맞지만 asyncua 서버 지원을 확인하지 못했다.
+  - unit을 OPC UA 이벤트(사용자 정의 이벤트 타입)로: 표준적이지만 gateway가 끊긴 동안의 이벤트를 잃는다. 이벤트 이력 조회(HistoryRead)를 붙이면 보완되지만 이벤트 필터·이력 구현과 테스트가 늘어 1주 안에 위험하다 → 확장 후보.
+  - gateway가 MQTT에 aiomqtt(asyncio)를 쓰기: 한 스레드로 단순해지지만 새 라이브러리를 들인다. paho는 이미 쓰고 있어 콜백만 asyncio 큐로 넘긴다.
+- 감수한 점
+  - `FetchUnits`의 반환값이 JSON 문자열이라 OPC UA 타입 체계를 쓰지 않는다 (병렬 배열 여러 개보다 단순해서 골랐다).
+  - Read 사이에 tick이 넘어가면 그 tick의 telemetry는 빠진다 (seq 누락 경고로 드러난다).
+  - gateway가 1000건을 넘게 꺼져 있으면 unit을 잃는다. gateway가 꺼져 있는 동안 simulator 연결 상태는 마지막 값으로 남는다.
+  - 기동 대기가 10초로 늘어 simulator 재시작 후 첫 투입이 늦어진다.
+  - 보안 없는 OPC UA는 실제 현장 구성이 아니다. 포트를 `127.0.0.1`에만 연다.
+- 확인 방법: 단위 테스트(payload 변환, seq 중복 판정, `acked`·`BootId`, unit 버퍼 경계: 비었을 때·100건 넘을 때·밀려난 순번), 같은 프로세스 asyncua 서버로 통합 테스트(Read 원자성, 메서드 호출).
+  Docker: UNS 토픽 7종이 그대로 나오는지, 생산 중 gateway 재시작 후 작업지시별 GOOD+NG = quantity인지(unit 손실 없음), simulator 재시작 후 seq가 1부터·dispatch 기동 대기 안에 최신 값이 도착하는지, UaExpert(또는 asyncua `uals`)로 주소 공간 탐색.
