@@ -34,12 +34,12 @@
 ```
 
 ### UNS 토픽 (ISA-95 계층: 사이트 / 영역 / 라인 / 설비)
-`msdf/plant1/{area}/line1/{equipment}/{telemetry|status}`
+`msdf/plant1/{area}/line1/{equipment}/{telemetry|status|unit|cmd|alarm}`, 설비 밖 메시지는 `msdf/plant1/mes/...`, `msdf/plant1/sys/...`
 예) `msdf/plant1/assy/line1/ASSY-02/telemetry`
-확정 형식은 구현 시 `docs/spec.md`에 반영한다.
+확정 형식과 토픽별 발행자·QoS·retain은 `docs/spec.md` §2 (D-15).
 
 ## MVP 범위 (7개)
-1. 라인 시뮬레이터 (8개 설비, 고장 주입)
+1. 라인 시뮬레이터 (8개 설비, 버퍼가 있는 라인 흐름, 작업지시 하달·대 단위 실적, 고장 주입)
 2. OPC UA 게이트웨이 + UNS 토픽
 3. 수집·Rule 알람
 4. Spring Boot MES API
@@ -52,7 +52,7 @@
 | 주차 | 내용 | 상태 |
 |---|---|---|
 | 1주 | 시뮬레이터·MQTT 수집·DB 스키마 | 완료 |
-| 1주 | UNS 토픽 전환, OPC UA 서버 + gateway, Docker 통합 검증 | 남음 |
+| 1주 | UNS 토픽 전환 + 라인 흐름·작업지시 하달(D-13~15), OPC UA 서버 + gateway, Docker 통합 검증 | 남음 (UNS 설계 완료) |
 | 2주 | Spring Boot MES API (계획·지시·실적·불량·비가동) + 테스트 | |
 | 3주 | 대시보드 (실시간·알람) + PHM 이상 탐지 | |
 | 4주 | SD Brain-lite + 평가셋, CI, 시연 영상, README 정리 | |
@@ -67,9 +67,10 @@
 
 | 작업 | 판정 | 담당 |
 |---|---|---|
-| UNS 토픽 전환 (spec·simulator·ingest) | 복잡 (2, 4) | Claude |
+| UNS 토픽 전환 + 라인 흐름·작업지시 하달 (simulator·ingest·db) | 복잡 (2, 3, 4) | Claude |
 | OPC UA 서버 + gateway | 복잡 (1, 2, 3) | Claude |
 | MES 엔티티·CRUD API (계획·지시·실적·불량·비가동) | 단순 (spec에 테이블이 있음) | Codex |
+| MES 작업지시 하달(dispatch MQTT 발행) | 복잡 (1, 2, 3) | Claude |
 | 작업지시 상태 전이·실적 집계 규칙 | 복잡 (1, 3) | Claude |
 | 대시보드 화면 컴포넌트 (기존 패턴) | 단순 | Codex |
 | 대시보드 실시간 연결 (WebSocket/MQTT) | 복잡 (1, 2) | Claude |
