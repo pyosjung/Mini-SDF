@@ -66,21 +66,21 @@
   그 전까지는 세션 시작 hook(`scripts/pr_status.py`)이 열린 PR의 Codex 리뷰 상태를 알려 준다.
 
 ## 작업 배정 (초안, 사람이 조정)
-판정은 `AGENTS.md`의 단순/복잡 체크리스트 번호(1 새 결정, 2 여러 모듈, 3 장애·동시성, 4 스키마·payload, 5 보안·가드레일)를 따른다.
+판정은 `AGENTS.md`의 위험도 판정 체크리스트 번호(1 새 결정, 2 여러 모듈, 3 장애·동시성, 4 스키마·payload, 5 보안·가드레일)를 따른다.
 
 | 작업 | 판정 | 담당 |
 |---|---|---|
-| UNS 토픽 전환 + 라인 흐름·작업지시 하달 (simulator·ingest·db) | 복잡 (2, 3, 4) | Claude |
-| OPC UA 서버 + gateway | 복잡 (1, 2, 3) | Claude |
-| MES 엔티티·CRUD API (계획·지시·실적·불량·비가동) | 단순 (spec에 테이블이 있음) | Codex |
-| MES 작업지시 하달(dispatch MQTT 발행) | 복잡 (1, 2, 3) | Claude |
-| 작업지시 상태 전이·실적 집계 규칙 | 복잡 (1, 3) | Claude |
-| 대시보드 화면 컴포넌트 (기존 패턴) | 단순 | Codex |
-| 대시보드 실시간 연결 (WebSocket/MQTT) | 복잡 (1, 2) | Claude |
-| PHM 이상 탐지 | 복잡 (1) | Claude |
-| brain 자연어→SQL + 가드레일 | 복잡 (1, 5) | Claude |
-| brain 평가셋 문항, README | 단순 | Codex |
-| CI 설정 (D-16, 1주차) | 단순 | Claude (Codex 리뷰) |
+| UNS 토픽 전환 + 라인 흐름·작업지시 하달 (simulator·ingest·db) | 고위험 (2, 3, 4) | Claude |
+| OPC UA 서버 + gateway | 고위험 (1, 2, 3) | Claude |
+| MES 엔티티·CRUD API (계획·지시·실적·불량·비가동) | 저위험 (spec에 테이블이 있음) | Codex |
+| MES 작업지시 하달(dispatch MQTT 발행) | 고위험 (1, 2, 3) | Claude |
+| 작업지시 상태 전이·실적 집계 규칙 | 고위험 (1, 3) | Claude |
+| 대시보드 화면 컴포넌트 (기존 패턴) | 저위험 | Codex |
+| 대시보드 실시간 연결 (WebSocket/MQTT) | 고위험 (1, 2) | Claude |
+| PHM 이상 탐지 | 고위험 (1) | Claude |
+| brain 자연어→SQL + 가드레일 | 고위험 (1, 5) | Claude |
+| brain 평가셋 문항, README | 저위험 | Codex |
+| CI 설정 (D-16, 1주차) | 저위험 | Claude (Codex 리뷰) |
 
 MES CRUD는 spec에 테이블만 있고 API 형식(URL·요청/응답)은 아직 없다. Codex에 넘기기 전에 Claude가 사람과 API 명세를 spec.md에 먼저 정한다.
 

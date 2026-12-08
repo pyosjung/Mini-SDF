@@ -9,8 +9,8 @@
 | 담당 | 하는 일 |
 |---|---|
 | 나 | 기획·설계 최종 결정, PR 머지, Docker 작동 테스트, 계정·토큰 관리, Codex에 작업 시작시키기 |
-| Claude Code | 설계 정리(spec·decisions), 복잡한 구현, Codex PR 리뷰, 기록(ai-log·세션 요약) |
-| Codex | 단순 구현, Claude PR 리뷰 |
+| Claude Code | 설계 정리(spec·decisions), 고위험 구현, Codex PR 리뷰, 기록(ai-log·세션 요약) |
+| Codex | 저위험 구현, Claude PR 리뷰 |
 
 ## 내가 관여해야 하는 때
 
@@ -18,8 +18,8 @@
 |---|---|---|
 | AI가 선택지를 물어볼 때 | 고른다. 모르면 "추천과 이유"를 물어본다 | 결정은 `docs/decisions.md`에 기록됨 |
 | `decisions.md`에 '검토 중'·'제안'이 생겼을 때 | 근거를 확인하고 확정할지 정한다 | 내가 정한 것만 '확정'이 된다 |
-| 작업을 단순/복잡으로 나눌 때 | AI 판정(`[단순]`/`[복잡]`)이 이상하면 바꾼다 | `AGENTS.md` 체크리스트 |
-| Codex에 단순 작업을 맡길 때 | 작업 메모 PR을 머지하고 "Codex에 넘겨 줘"라고 한다 (Claude가 codex-plugin-cc로 위임). 직접 하려면 Codex 웹에서 메모 경로를 넘긴다 | `AGENTS.md` 협업 > Codex 위임 |
+| 작업의 위험도를 나눌 때 | AI 판정(`[고위험 번호]`/`[저위험]`)이 이상하면 바꾼다. 고위험 PR은 머지 전에 더 꼼꼼히 본다 | `AGENTS.md` 체크리스트 |
+| Codex에 저위험 작업을 맡길 때 | 작업 메모 PR을 머지하고 "Codex에 넘겨 줘"라고 한다 (Claude가 codex-plugin-cc로 위임). 직접 하려면 Codex 웹에서 메모 경로를 넘긴다 | `AGENTS.md` 협업 > Codex 위임 |
 | Codex 설계 점검 결과가 나왔을 때 | `docs/reviews/`에서 "사람 결정 필요" 항목을 보고 정한다. 점검을 원하면 언제든 "설계 점검해 줘" | `AGENTS.md` 협업 > 설계 검증 |
 | Claude가 "머지 가능"이라고 알릴 때 | 아래 "머지 전 체크리스트"를 하고 머지한다 | 머지는 나만 한다 |
 | PR 본문에 "작동 테스트(사람)"가 있을 때 | 적힌 명령을 직접 실행하고 결과가 맞는지 본다 | 예: `docs/study/docker-test.md` |
@@ -53,18 +53,18 @@
 - **작업 중**: 결정이 필요하면 AI가 묻는다. 이해 안 되는 설명은 바로 되묻는다. (되물어서 AI 오류를 잡은 사례가 `docs/ai-log.md`에 있다)
 - **끝**: "세션 정리해 줘"라고 하면 세션 요약·토큰 기록을 남긴다.
 
-## 지금 내가 할 일 (2026-12-08 모듈 설명서 세션 종료 기준)
-- [ ] 이 세션 기록 PR 확인 후 머지
-- [ ] 프로세스 조정 PR(D-16~18) 확인 후 머지. 특히 roadmap 계획 완료일 초안(12-14 / 12-21 / 12-28 / 01-04)이 맞는지
-- [ ] CI PR이 머지되면 GitHub 저장소 Settings → Branches → main 규칙에서 "Require status checks to pass"를 켜고 CI 검사를 필수로 지정 (D-16)
-- [ ] 모듈 설명서 읽어 보기: `simulator/README.md` → `ingest/README.md` → `db/README.md`. 이해 안 되는 곳은 물어보기 (설명서를 고칠 근거)
-- [ ] 다음 세션에서 "UNS 구현 시작해 줘" → 구현 PR(simulator·ingest·db) 리뷰 대기 후 Docker 작동 테스트 (PR 본문의 절차대로, DB 볼륨 초기화 `docker compose down -v` 필요)
+## 지금 내가 할 일 (2026-12-08 방법론 평가·프로세스 조정 세션 종료 기준)
+- [ ] 이 세션 정리 PR #25(표기 변경 포함) 확인 후 머지. 오늘 세션을 더 하면 머지하지 말고 열어 둔다 (다음 세션 정리가 같은 PR에 추가됨)
+- [ ] 다음 세션에서 "CI PR 만들어 줘" → 머지 후 GitHub 저장소 Settings → Branches → main 규칙에서 "Require status checks to pass"를 켜고 CI 검사를 필수로 지정 (D-16)
+- [ ] 이어서 "UNS 구현 시작해 줘" → 구현 PR(simulator·ingest·db) 리뷰 대기 후 Docker 작동 테스트 (PR 본문 절차대로, DB 볼륨 초기화 `docker compose down -v` 필요)
+- [ ] 모듈 설명서 읽어 보기: `simulator/README.md` → `ingest/README.md` → `db/README.md`. 이해 안 되는 곳은 물어보기
 - [ ] 설계 점검 남은 결정 (`docs/reviews/2026-12-08-design-audit.md`)
   - #6 D-3 확정 전까지 진동 알람 문구를 '임시 기준'으로 바꿀지 (추천: 바꾼다)
   - #10 OEE를 MVP에 단순 계산으로 넣을지 (추천: 넣는다)
   - #4 위키는 4주차 brain 작업 안에서 최소 용어집만 할지 (추천)
 - [ ] D-3 진동 알람 기준 7.1/11.2 mm/s: ISO 10816 원문을 확인하고 확정 여부 결정 (지금 '검토 중')
 - [ ] `docs/spec.md` §1 라인 흐름, §2 dispatch 절 읽어 보기 (구현 전에 내 머릿속 그림과 맞는지)
+- [ ] 주차가 끝나면 roadmap 일정표 '실제 완료'를 함께 확인 (1주 계획 12-14)
 
 ## 공부 자료
 - `docs/study/docker-test.md` — Docker 작동 테스트 과정과 개념
