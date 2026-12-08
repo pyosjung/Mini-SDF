@@ -73,7 +73,7 @@
       <text x="326" y="215">MQTT 브로커</text>
       <text x="554" y="215">수집 · Rule 알람</text>
       <text x="782" y="227">TimescaleDB</text>
-      <text x="594" y="350" text-anchor="middle">factory/alarms</text>
+      <text x="594" y="350" text-anchor="middle">msdf/plant1/…/alarm</text>
       <text x="782" y="338">실시간 상황판</text>
       <text x="55" y="471">생산관리</text>
       <text x="283" y="471">이상 탐지</text>

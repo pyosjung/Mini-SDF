@@ -11,7 +11,7 @@ from pathlib import Path
 from .rules import Alarm
 from .spool import Spool, decode_batch, encode_batch
 
-Writer = Callable[[list[dict], list[Alarm]], None]
+Writer = Callable[[list[dict], list[Alarm], list[dict]], None]  # (telemetry, alarms, units)
 
 
 @dataclass
@@ -19,7 +19,8 @@ class DeliveryResult:
     written: bool = False  # the new batch went straight to the DB (safe to publish its alarms)
     replayed_rows: int = 0
     replayed_alarms: int = 0
-    spooled_rows: int = 0
+    replayed_units: int = 0
+    spooled_rows: int = 0  # telemetry rows + unit events
     quarantined: list[Path] = field(default_factory=list)
     dropped_files: list[Path] = field(default_factory=list)
     bad_lines: int = 0
@@ -36,6 +37,7 @@ def deliver(
     errors: tuple[type[Exception], ...],
     is_retryable: Callable[[Exception], bool],
     max_replay: int = 50,
+    units: list[dict] | None = None,
 ) -> DeliveryResult:
     """Replay spooled batches oldest-first, then write or spool the new batch.
 
@@ -43,6 +45,7 @@ def deliver(
     replay and send the new batch to the spool. Non-retryable errors (bad data) would fail
     forever, so that batch is quarantined as a .failed file instead of blocking the queue.
     """
+    units = units or []
     r = DeliveryResult()
     healthy = write is not None
     # List the spool once per call: re-listing per batch is O(n) each and stalls the loop
@@ -51,10 +54,10 @@ def deliver(
     done = 0
 
     for path in backlog[:max_replay]:
-        t, a, bad = decode_batch(spool.read(path))
+        t, a, u, bad = decode_batch(spool.read(path))
         r.bad_lines += bad
         try:
-            write(t, a)
+            write(t, a, u)
         except errors as e:
             r.error = e
             if is_retryable(e):
@@ -67,25 +70,27 @@ def deliver(
         done += 1
         r.replayed_rows += len(t)
         r.replayed_alarms += len(a)
+        r.replayed_units += len(u)
 
-    if not telemetry and not alarms:
+    if not telemetry and not alarms and not units:
         return r
 
-    text = encode_batch(telemetry, alarms)
+    text = encode_batch(telemetry, alarms, units)
+    rows = len(telemetry) + len(units)
     # Only this process writes the spool, so the listing above is still accurate:
     # write directly only when every listed batch was handled.
     if healthy and done == len(backlog):
         try:
-            write(telemetry, alarms)
+            write(telemetry, alarms, units)
             r.written = True
             return r
         except errors as e:
             r.error = e
             if not is_retryable(e):
-                _store(spool, text, len(telemetry), r, failed=True)
+                _store(spool, text, rows, r, failed=True)
                 return r
 
-    _store(spool, text, len(telemetry), r, failed=False)
+    _store(spool, text, rows, r, failed=False)
     return r
 
 
@@ -103,6 +108,7 @@ def flush(
     alarms: list[Alarm],
     errors: tuple[type[Exception], ...],
     is_retryable: Callable[[Exception], bool],
+    units: list[dict] | None = None,
 ):
     """One loop step: reconnect once if needed, deliver, and drop a connection that died.
 
@@ -113,7 +119,7 @@ def flush(
     if not usable(conn):
         conn = connect()
     writer = write_with(conn) if conn is not None else None
-    r = deliver(writer, spool, telemetry, alarms, errors=errors, is_retryable=is_retryable)
+    r = deliver(writer, spool, telemetry, alarms, errors=errors, is_retryable=is_retryable, units=units)
     if r.error is not None and conn is not None and not usable(conn):
         conn = None  # reconnect on the next step
     return conn, r

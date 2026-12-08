@@ -21,12 +21,14 @@ def row(seq):
 class FakeDB:
     def __init__(self, fail_with=None):
         self.rows = []
+        self.units = []
         self.fail_with = fail_with
 
-    def write(self, telemetry, alarms):
+    def write(self, telemetry, alarms, units):
         if self.fail_with:
             raise self.fail_with
         self.rows += [p["seq"] for p in telemetry]
+        self.units += [u["unit_id"] for u in units]
 
 
 def run(db, spool, batch, write=True):
@@ -81,7 +83,7 @@ def test_bad_spooled_batch_is_quarantined_and_does_not_block(tmp_path):
 
     calls = []
 
-    def write(telemetry, alarms):
+    def write(telemetry, alarms, units):
         calls.append(telemetry[0]["seq"])
         if telemetry[0]["seq"] == 1:
             raise BadDataError()
@@ -170,11 +172,11 @@ class Network:
         return FakeConn(self.db) if self.up else None
 
     def write_with(self, conn):
-        def write(telemetry, alarms):
+        def write(telemetry, alarms, units):
             if not self.up:
                 conn.broken = True
                 raise DownError()
-            self.db.write(telemetry, alarms)
+            self.db.write(telemetry, alarms, units)
 
         return write
 
@@ -218,3 +220,40 @@ def test_healthy_connection_is_reused(tmp_path):
     conn, _ = step(net, None, spool, [row(1)])
     again, _ = step(net, conn, spool, [row(2)])
     assert again is conn and net.connects == 1
+
+
+# ----- unit events (docs/spec.md §2 unit payload) -----
+
+
+def unit(n, result="GOOD"):
+    return {"ts": f"2026-12-08T00:00:{n:02d}+00:00", "unit_id": f"B-{n}", "work_order_id": 17,
+            "vehicle_model": "AVANTE", "equipment": "ASSY-03", "result": result}
+
+
+def deliver_units(db, spool, units, telemetry=(), write=True):
+    return deliver(db.write if write else None, spool, list(telemetry), [], errors=(DownError,),
+                   is_retryable=lambda e: True, units=units)
+
+
+def test_units_alone_are_written(tmp_path):
+    db, spool = FakeDB(), Spool(tmp_path, 10_000)
+    r = deliver_units(db, spool, [unit(1)])
+    assert r.written and db.units == ["B-1"]
+
+
+def test_units_are_spooled_and_replayed_with_their_batch(tmp_path):
+    db, spool = FakeDB(fail_with=DownError()), Spool(tmp_path, 10_000)
+    r = deliver_units(db, spool, [unit(1), unit(2, "NG")], telemetry=[row(1)])
+    assert r.spooled_rows == 3 and db.units == []
+    db.fail_with = None
+    r = deliver_units(db, spool, [unit(3)])
+    assert db.units == ["B-1", "B-2", "B-3"] and db.rows == [1]
+    assert r.replayed_units == 2 and r.written
+
+
+def test_old_spool_file_without_units_still_replays(tmp_path):
+    spool = Spool(tmp_path, 10_000)
+    spool.put(encode_batch([row(1)], []), now=T0)  # written before unit events existed
+    db = FakeDB()
+    r = deliver_units(db, spool, [])
+    assert db.rows == [1] and r.replayed_units == 0

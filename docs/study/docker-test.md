@@ -32,7 +32,7 @@ AI도 다음 작동 테스트 절차를 만들 때 이 문서를 참고한다.
 |---|---|---|
 | ① 조작 | `stop`, `kill`, `start`, `exec ... ls`, `psql` | 장애를 일으키고 결과를 확인 |
 | ② ingest 로그 | `docker compose logs -f ingest` | ingest가 지금 무슨 일을 하는지 계속 출력 |
-| ③ 연결 상태 | `docker compose exec mqtt mosquitto_sub -t 'factory/connection/#' -v` | 누가 online/offline인지 계속 출력 |
+| ③ 연결 상태 | `docker compose exec mqtt mosquitto_sub -t 'msdf/plant1/sys/connection/#' -v` | 누가 online/offline인지 계속 출력 |
 
 - `logs -f`와 `mosquitto_sub`는 **끝나지 않는 명령**이다. 계속 화면에 출력하며 기다리므로, 그 터미널에서는 다른 명령을 칠 수 없다. 그래서 따로 띄운다.
 - ①에서 장애를 일으킨 **바로 그 순간** ②·③에 어떤 반응이 나오는지 나란히 보는 것이 이 테스트의 핵심이다. 하나의 터미널로 하면 원인과 결과를 동시에 볼 수 없다.

@@ -1,4 +1,4 @@
-from ingest.main import parse
+from ingest.topics import parse_telemetry as parse
 from ingest.rules import RuleEngine
 
 

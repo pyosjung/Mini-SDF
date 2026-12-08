@@ -28,6 +28,8 @@ services:
     environment:
       MQTT_HOST: mqtt
       SIM_SPEED: ${SIM_SPEED:-10}
+      # 작업지시가 없을 때 작업지시 없는 차를 계속 투입 (MES 연동 후 false, docs/spec.md §1)
+      SIM_FREE_RUN: ${SIM_FREE_RUN:-true}
     depends_on:
       - mqtt
 
