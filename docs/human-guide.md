@@ -4,7 +4,7 @@
 규칙의 원본은 `AGENTS.md`다. 역할이 바뀌면 AI가 이 파일도 함께 고친다.
 
 ## 내 역할 한 줄 요약
-**결정하고, 확인하고, 머지한다.** 코드 작성과 기록은 AI가 하고, 최종 판단과 실제 동작 확인은 내가 한다.
+**결정하고, 확인하고, 머지한다.** 코드 작성·기록·PR별 Docker 테스트는 AI가 하고, 최종 판단과 주차 끝 통합 시연은 내가 한다 (D-19).
 그 밖에 계정·토큰 관리와 Codex에 작업 시작시키기도 내가 한다. 세 담당의 역할표는 `AGENTS.md` 협업 > 역할에 있다.
 
 ## 내가 관여해야 하는 때
@@ -17,14 +17,17 @@
 | Codex에 저위험 작업을 맡길 때 | 작업 메모 PR을 머지하고 "Codex에 넘겨 줘"라고 한다 (Claude가 codex-plugin-cc로 위임). 직접 하려면 Codex 웹에서 메모 경로를 넘긴다 | `AGENTS.md` 협업 > Codex 위임 |
 | Codex 설계 점검 결과가 나왔을 때 | `docs/reviews/`에서 "사람 결정 필요" 항목을 보고 정한다. 점검을 원하면 언제든 "설계 점검해 줘" | `AGENTS.md` 협업 > 설계 검증 |
 | Claude가 "머지 가능"이라고 알릴 때 | 아래 "머지 전 체크리스트"를 하고 머지한다 | 머지는 나만 한다 |
-| PR 본문에 "작동 테스트(사람)"가 있을 때 | 적힌 명령을 직접 실행하고 결과가 맞는지 본다 | 예: `docs/study/docker-test.md` |
+| PR 본문에 'Docker 확인' 절이 있을 때 | AI가 붙인 실제 출력이 기대 결과와 같은지 훑어본다. 직접 실행하지 않아도 된다 | D-19 |
+| 화면이 있는 PR (대시보드 등) | 직접 띄워 보고 읽히는지 판단한다 | D-19 |
+| 주차가 끝날 때 | 통합 시연 1회: 직접 `docker compose up`하고 시연 흐름 1~2개(고장 → 알람 → 실적 등)를 해 본다 | roadmap "Docker 통합 검증", `docs/study/docker-test.md` |
+| 머지 후 내 환경에서 할 일이 PR 본문에 있을 때 | 예: 스키마 변경 → `docker compose down -v` (내 DB 데이터가 지워짐) | |
 | 토큰·비밀번호·권한이 필요할 때 | 내가 GitHub 설정이나 `.env`에 직접 넣는다 | 채팅에 붙여 넣지 않는다 |
 | 세션이 끝날 때 | AI가 쓴 세션 요약(`docs/sessions/`)을 훑어보고 틀린 곳을 말한다 | 다음 세션은 이 요약으로 이어간다 |
 
 ## 머지 전 체크리스트
 - [ ] Codex(또는 Claude) 리뷰가 **최신 커밋** 기준으로 지적 없음
 - [ ] PR 본문의 단위 테스트·ruff 결과가 통과로 적혀 있음
-- [ ] 작동 테스트(사람)가 있으면 직접 해 봤고 기대 결과와 같음
+- [ ] 'Docker 확인' 절이 있으면 실제 출력이 기대 결과와 같음 (AI가 실행, D-19). 화면이 있는 PR은 직접 봤음
 - [ ] 커밋 메시지가 무엇을 했는지 알아볼 수 있음
 - [ ] CI 검사(pytest·ruff)가 초록 (D-16, CI PR 머지 이후)
 - [ ] 머지 방식: **Create a merge commit** 또는 **Rebase and merge** (Squash 금지)
@@ -52,7 +55,7 @@
 - [ ] 이 세션 정리 PR 확인 후 머지. 오늘 세션을 더 하면 머지하지 말고 열어 둔다 (다음 세션 정리가 같은 PR에 추가됨)
 - [ ] CI PR 전에 gh 토큰에 Workflows 읽기/쓰기 권한 추가 (없으면 워크플로 파일 push가 거절됨)
 - [ ] 다음 세션에서 "CI PR 만들어 줘" → 머지 후 GitHub 저장소 Settings → Branches → main 규칙에서 "Require status checks to pass"를 켜고 CI 검사를 필수로 지정 (D-16)
-- [ ] 이어서 "UNS 구현 시작해 줘" → 구현 PR(simulator·ingest·db) 리뷰 대기 후 Docker 작동 테스트 (PR 본문 절차대로, DB 볼륨 초기화 `docker compose down -v` 필요)
+- [ ] PR #29(UNS 구현) 머지 → 내 환경에서 `docker compose down -v` 후 다시 띄우기 (스키마 변경). Docker 확인은 AI가 PR 본문에 붙여 둠 (D-19)
 - [ ] 새 README를 GitHub 첫 화면에서 훑어보기 (overview를 합친 결과, 그림 6장)
 - [ ] 모듈 설명서 읽어 보기: `simulator/README.md` → `ingest/README.md` → `db/README.md`. 이해 안 되는 곳은 물어보기
 - [ ] 설계 점검 남은 결정 (`docs/reviews/2026-12-08-design-audit.md`)

@@ -1,0 +1,9 @@
+# PR별 Docker 확인용 override (D-19). 사람의 로컬 스택과 함께 떠도 충돌하지 않도록 호스트 포트를 열지 않는다.
+# 확인은 모두 `docker compose ... exec`로 컨테이너 안에서 한다.
+#   docker compose -p msdf-prtest -f docker-compose.yml -f docker-compose.prtest.yml up --build -d
+#   docker compose -p msdf-prtest -f docker-compose.yml -f docker-compose.prtest.yml down -v
+services:
+  mqtt:
+    ports: !reset []
+  db:
+    ports: !reset []
