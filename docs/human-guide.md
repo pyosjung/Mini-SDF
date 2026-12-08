@@ -52,7 +52,7 @@
 - **끝**: "세션 정리해 줘"라고 하면 세션 요약·토큰 기록을 남긴다.
 
 ## 지금 내가 할 일 (2026-12-08 OPC UA 설계 세션 종료 기준)
-- [ ] 세션 정리 PR(`docs/session-2026-12-08-ci-uns`, 12-08 세션 두 개 묶음) 확인하고 머지
+- [ ] 세션 정리 PR #32(`docs/session-2026-12-08-ci-uns`)는 열어 둔다. 이어지는 세션의 정리도 이 PR에 커밋으로 쌓이고, 마지막 세션 정리 때 확인하고 머지
 - [ ] 내 환경에서 `docker compose down -v` → `docker compose up --build -d` (PR #29 스키마 변경, 기존 DB 데이터 지워짐. 아직 안 했으면)
 - [ ] 새 세션을 열고 (`/clear`) "OPC UA 구현 PR 만들어 줘" → Codex 리뷰가 최신 커밋에 달리면 머지
 - [ ] `docs/study/opcua-gateway.md` 읽어 보기 (OPC UA 구조, unit·cmd·dispatch, 기동 대기 10초, handshake를 고른 이유). 이해 안 되는 곳은 물어보기
