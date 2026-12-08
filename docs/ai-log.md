@@ -36,6 +36,9 @@ AI(Claude Code, Codex)와 함께 작업하며 생긴 판단과 수정 기록. �
 | 2026-12-08 | Claude Code | 테스트 방법론 추천 (사람 판단) | 순수 로직 TDD 선택 적용과 Given-When-Then 테스트 이름을 추천함. 사람이 "TDD는 국소적 결정 누적·토큰 증가" 문제를 들어 TDD·BDD를 쓰지 않기로 결정. "토큰 3~8배" 수치는 출처를 확인 못 해 근거에서 뺌 | D-18에 미채택과 이유 기록, 대신 경계값·spec 기준 테스트 의무와 리뷰 기준으로 보완 (PR #24, a4b4ad8) |
 | 2026-12-08 | Claude Code | roadmap 일정표 열 추가 (PR #24, 커밋 전 자체 확인으로 발견) | 일정표를 5열로 바꾸면 세션 브리핑 `roadmap_pending`이 3열 행만 읽어 '남은 일정'이 비게 됨 | 3열 이상을 읽고 계획일을 붙이도록 수정, 5열 단위 테스트 추가 (a4b4ad8). 테스트 추가 중 heredoc 안 `\n`이 실제 줄바꿈으로 들어가 문법 오류 → pytest로 잡고 수정 |
 | 2026-12-08 | Claude Code | 작업 판정 표기 (사람 질문으로 드러남) | 문서 PR 대부분이 `[단순]`인데 실제로는 모두 Claude가 작성해 표시(담당)와 실제가 어긋났고, D-17 이후 `[복잡]`만으로는 설계 PR 필요 여부가 안 보임 | 사람 결정으로 `[고위험 번호]`/`[저위험]` 표기로 변경 (ebd6f47) |
+| 2026-12-08 | Claude Code | 문서 중복 (사람 질문 "README와 overview가 같은 기능 아닌가"로 드러남, PR #26) | 진행 상태가 README·overview·roadmap·spec 4곳에 따로 적혀 값이 서로 다름. PR #24에서 CI를 1주차로 당기며 overview 타임라인·human-guide의 Workflows 권한 시점(4주차)을 고치지 않음. README에 decisions.md를 "사람이 직접 작성"으로 잘못 적음 | overview를 README로 합쳐 삭제, 진행 상황을 문서별 담당 단위로만 적는 규칙을 AGENTS.md에 추가, 어긋난 곳 정정 (e71a8a1) |
+| 2026-12-08 | Claude Code | spec §3 spool 한도 (Codex 설계 점검 #7로 발견, PR #26) | spec은 "가장 오래된 파일부터 버린다"인데 코드는 `.failed`를 먼저 지우고 방금 저장한 묶음은 남김. D-7·D-9 확인 방법이 Docker 확인 뒤에도 '(예정)' | spec·ingest README를 코드에 맞추고 D-7·D-9에 PR #1 작동 테스트 단계 기록 (e71a8a1) |
+| 2026-12-08 | Claude Code | spec 유실 한계 문구 (PR #26, 커밋 전 코드 확인으로 발견) | "ingest가 꺼진 동안 QoS 0이라 못 받는다"로 썼으나 `unit`·connection은 QoS 1이어도 persistent session이 없어 못 받음 → 원인을 잘못 적을 뻔함 | 코드의 publish·subscribe QoS를 grep으로 확인하고 "persistent session 없음"으로 수정 (e71a8a1) |
 
 ## 작성 요령
 - 프롬프트 원문보다 **무엇을 요청했고, 어디가 틀렸고, 어떻게 확인했는지**를 쓴다.
