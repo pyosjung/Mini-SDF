@@ -53,18 +53,18 @@
 - **작업 중**: 결정이 필요하면 AI가 묻는다. 이해 안 되는 설명은 바로 되묻는다. (되물어서 AI 오류를 잡은 사례가 `docs/ai-log.md`에 있다)
 - **끝**: "세션 정리해 줘"라고 하면 세션 요약·토큰 기록을 남긴다.
 
-## 지금 내가 할 일 (2026-12-08 모듈 설명서 세션 종료 기준)
-- [ ] 이 세션 기록 PR 확인 후 머지
-- [ ] 프로세스 조정 PR(D-16~18) 확인 후 머지. 특히 roadmap 계획 완료일 초안(12-14 / 12-21 / 12-28 / 01-04)이 맞는지
-- [ ] CI PR이 머지되면 GitHub 저장소 Settings → Branches → main 규칙에서 "Require status checks to pass"를 켜고 CI 검사를 필수로 지정 (D-16)
-- [ ] 모듈 설명서 읽어 보기: `simulator/README.md` → `ingest/README.md` → `db/README.md`. 이해 안 되는 곳은 물어보기 (설명서를 고칠 근거)
-- [ ] 다음 세션에서 "UNS 구현 시작해 줘" → 구현 PR(simulator·ingest·db) 리뷰 대기 후 Docker 작동 테스트 (PR 본문의 절차대로, DB 볼륨 초기화 `docker compose down -v` 필요)
+## 지금 내가 할 일 (2026-12-08 방법론 평가·프로세스 조정 세션 종료 기준)
+- [ ] 이 세션 정리 PR(표기 변경 포함) 확인 후 머지
+- [ ] 다음 세션에서 "CI PR 만들어 줘" → 머지 후 GitHub 저장소 Settings → Branches → main 규칙에서 "Require status checks to pass"를 켜고 CI 검사를 필수로 지정 (D-16)
+- [ ] 이어서 "UNS 구현 시작해 줘" → 구현 PR(simulator·ingest·db) 리뷰 대기 후 Docker 작동 테스트 (PR 본문 절차대로, DB 볼륨 초기화 `docker compose down -v` 필요)
+- [ ] 모듈 설명서 읽어 보기: `simulator/README.md` → `ingest/README.md` → `db/README.md`. 이해 안 되는 곳은 물어보기
 - [ ] 설계 점검 남은 결정 (`docs/reviews/2026-12-08-design-audit.md`)
   - #6 D-3 확정 전까지 진동 알람 문구를 '임시 기준'으로 바꿀지 (추천: 바꾼다)
   - #10 OEE를 MVP에 단순 계산으로 넣을지 (추천: 넣는다)
   - #4 위키는 4주차 brain 작업 안에서 최소 용어집만 할지 (추천)
 - [ ] D-3 진동 알람 기준 7.1/11.2 mm/s: ISO 10816 원문을 확인하고 확정 여부 결정 (지금 '검토 중')
 - [ ] `docs/spec.md` §1 라인 흐름, §2 dispatch 절 읽어 보기 (구현 전에 내 머릿속 그림과 맞는지)
+- [ ] 주차가 끝나면 roadmap 일정표 '실제 완료'를 함께 확인 (1주 계획 12-14)
 
 ## 공부 자료
 - `docs/study/docker-test.md` — Docker 작동 테스트 과정과 개념
