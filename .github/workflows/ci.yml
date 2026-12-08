@@ -1,0 +1,76 @@
+# PR마다 pytest·ruff를 돌린다 (D-16). mes-api의 ./gradlew test는 mes-api가 생기는 PR에서 추가한다.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ruff:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements-dev.txt
+      - run: ruff check --output-format github .
+
+  pytest:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # 3.10: 로컬 호환 기준, 3.12: 컨테이너 버전 (AGENTS.md 규칙)
+        python-version: ["3.10", "3.12"]
+    services:
+      db:
+        # docker-compose.yml과 같은 이미지
+        image: timescale/timescaledb:latest-pg16
+        env:
+          POSTGRES_USER: sdf
+          POSTGRES_PASSWORD: ci-only
+          POSTGRES_DB: sdf
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U sdf -d sdf"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      # CI 전용 일회용 DB 비밀번호 (실제 환경 값 아님)
+      INGEST_TEST_DATABASE_URL: postgresql://sdf:ci-only@localhost:5432/sdf
+      PGPASSWORD: ci-only
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Install dependencies
+        run: |
+          pip install -r requirements-dev.txt
+          for req in */requirements.txt; do pip install -r "$req"; done
+      - name: Apply DB schema (db/init, 컨테이너 최초 기동과 같은 순서)
+        run: |
+          for f in db/init/*.sql; do
+            psql -v ON_ERROR_STOP=1 -h localhost -U sdf -d sdf -f "$f"
+          done
+      - name: pytest
+        # test_db.py가 건너뛰어지면 실패시킨다 (DB 테스트가 조용히 빠지는 것을 막음)
+        shell: bash
+        run: |
+          set -o pipefail
+          python -m pytest -q --tb=short -rs | tee pytest.log
+          if grep -q "SKIPPED" pytest.log; then
+            echo "::error::건너뛴 테스트가 있다. CI에서는 모든 테스트가 실행돼야 한다."
+            exit 1
+          fi

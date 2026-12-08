@@ -20,7 +20,7 @@
 - 테스트는 구현과 같은 PR에서 쓴다 (TDD·BDD는 쓰지 않음). 순수 계산 로직은 경계값을, spec의 수치·동작 기준은 기준마다 테스트를 하나 이상 둔다 (D-18).
 - 설정은 환경변수로 받고 기본값을 둔다. 비밀번호를 코드에 하드코딩하지 않는다(`.env`, `.env.example`).
 - 시간은 항상 UTC `datetime` (timezone-aware).
-- 커밋 전 확인: `python -m pytest` 와 `ruff check .` 통과. PR에서는 CI가 같은 검사를 돌린다 (D-16).
+- 커밋 전 확인: `python -m pytest` 와 `ruff check .` 통과. PR에서는 CI(`.github/workflows/ci.yml`)가 같은 검사를 돌린다 (D-16). 검사 도구 버전은 `requirements-dev.txt`.
 - 코드가 있는 모듈 폴더에는 사람용 설명서 `<module>/README.md`를 둔다 (코드를 읽지 않고 동작을 이해하는 용도: 하는 일, 숫자·기준, 장애 처리, 설정, 파일 지도).
   동작·토픽·설정·기준값을 바꾸는 PR은 같은 PR에서 이 README도 고친다. 새 모듈을 만들 때 함께 만든다.
 
