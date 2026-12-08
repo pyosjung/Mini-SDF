@@ -54,7 +54,7 @@
 - **끝**: "세션 정리해 줘"라고 하면 세션 요약·토큰 기록을 남긴다.
 
 ## 지금 내가 할 일 (2026-12-08 방법론 평가·프로세스 조정 세션 종료 기준)
-- [ ] 이 세션 정리 PR(표기 변경 포함) 확인 후 머지
+- [ ] 이 세션 정리 PR #25(표기 변경 포함) 확인 후 머지. 오늘 세션을 더 하면 머지하지 말고 열어 둔다 (다음 세션 정리가 같은 PR에 추가됨)
 - [ ] 다음 세션에서 "CI PR 만들어 줘" → 머지 후 GitHub 저장소 Settings → Branches → main 규칙에서 "Require status checks to pass"를 켜고 CI 검사를 필수로 지정 (D-16)
 - [ ] 이어서 "UNS 구현 시작해 줘" → 구현 PR(simulator·ingest·db) 리뷰 대기 후 Docker 작동 테스트 (PR 본문 절차대로, DB 볼륨 초기화 `docker compose down -v` 필요)
 - [ ] 모듈 설명서 읽어 보기: `simulator/README.md` → `ingest/README.md` → `db/README.md`. 이해 안 되는 곳은 물어보기
