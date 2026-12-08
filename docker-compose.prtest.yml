@@ -7,3 +7,5 @@ services:
     ports: !reset []
   db:
     ports: !reset []
+  simulator:
+    ports: !reset []

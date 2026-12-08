@@ -7,10 +7,11 @@
 명세는 `docs/spec.md`가 유일한 기준이다. 토픽·payload·테이블을 바꾸면 spec.md를 먼저 수정한다.
 
 ## 구조
-- `simulator/` 라인 시뮬레이터 (MQTT 발행)
+- `simulator/` 라인 시뮬레이터 (OPC UA 서버)
+- `gateway/` OPC UA ↔ MQTT 전달
 - `ingest/` MQTT 구독 → TimescaleDB 저장, Rule 알람
 - `db/init/` DB 스키마 (컨테이너 최초 기동 시 실행)
-- `gateway/`, `mes-api/`, `dashboard/`, `phm/`, `brain/` 이후 추가. 일정은 `docs/roadmap.md`
+- `mes-api/`, `dashboard/`, `phm/`, `brain/` 이후 추가. 일정은 `docs/roadmap.md`
 
 ## 규칙
 - Python 3.10 호환 코드 (로컬 3.10, 컨테이너 3.12). `StrEnum`, `tomllib` 등 3.11+ 전용 기능 금지.

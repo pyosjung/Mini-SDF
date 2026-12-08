@@ -7,7 +7,8 @@ import pytest
 from simulator.config import BUFFER_BETWEEN_PROCESSES, BUFFER_SAME_PROCESS, LINE, EquipmentSpec, buffer_capacities
 from simulator.equipment import Status
 from simulator.line import Line
-from simulator.main import boot_id, build_line, handle_command, handle_dispatch
+from simulator.commands import handle_command, handle_dispatch
+from simulator.main import boot_id, build_line
 from simulator.config import Settings
 from simulator.orders import Order, OrderQueue
 

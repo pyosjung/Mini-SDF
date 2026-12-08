@@ -48,8 +48,12 @@ def env_flag(name: str, default: bool) -> bool:
 
 @dataclass(frozen=True)
 class Settings:
+    # MQTT is used only by the operator CLI (control.py); the simulator itself is an OPC UA server.
     mqtt_host: str = os.getenv("MQTT_HOST", "localhost")
     mqtt_port: int = int(os.getenv("MQTT_PORT", "1883"))
+    opcua_endpoint: str = os.getenv("SIM_OPCUA_ENDPOINT", "opc.tcp://0.0.0.0:4840/msdf/")
+    # Unit events kept for the gateway's FetchUnits (docs/spec.md §2 unit 전달).
+    unit_buffer: int = int(os.getenv("SIM_UNIT_BUFFER", "1000"))
     tick_s: float = float(os.getenv("SIM_TICK_S", "1.0"))
     # Simulated seconds per real second. 10 → a 50 s cycle completes every 5 real seconds.
     speed: float = float(os.getenv("SIM_SPEED", "10"))
@@ -57,4 +61,5 @@ class Settings:
     # No work order to release: true → keep releasing units with work_order_id null, false → NO_ORDER.
     free_run: bool = env_flag("SIM_FREE_RUN", True)
     # Real seconds after startup during which nothing is released and the latest dispatch wins.
-    dispatch_grace_s: float = float(os.getenv("SIM_DISPATCH_GRACE_S", "5"))
+    # 10 s: gateway reconnect + forwarding the remembered dispatch + MES re-publish must fit (D-20).
+    dispatch_grace_s: float = float(os.getenv("SIM_DISPATCH_GRACE_S", "10"))
