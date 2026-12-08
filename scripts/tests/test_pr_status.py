@@ -113,6 +113,19 @@ def test_roadmap_pending_only_schedule_rows_not_done():
     assert roadmap_pending(ROADMAP) == ["1주 UNS 전환 (남음)", "2주 MES API"]
 
 
+def test_roadmap_pending_with_plan_date_columns():
+    text = (
+        "## 4주 일정\n\n| 주차 | 내용 | 상태 | 계획 완료 | 실제 완료 |\n|---|---|---|---|---|\n"
+        "| 1주 | 시뮬레이터 | 완료 | 12-08 | 12-08 |\n| 1주 | UNS 전환 | 남음 | 12-14 | |\n"
+        "| 2주 | MES API | | 12-21 | |\n| 3주 | 대시보드 | | | |\n"
+    )
+    assert roadmap_pending(text) == [
+        "1주 UNS 전환 (남음, 계획 12-14)",
+        "2주 MES API (계획 12-21)",
+        "3주 대시보드",
+    ]
+
+
 def test_briefing_reads_latest_session(tmp_path):
     sessions = tmp_path / "docs" / "sessions"
     sessions.mkdir(parents=True)

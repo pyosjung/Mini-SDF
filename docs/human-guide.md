@@ -31,6 +31,7 @@
 - [ ] PR 본문의 단위 테스트·ruff 결과가 통과로 적혀 있음
 - [ ] 작동 테스트(사람)가 있으면 직접 해 봤고 기대 결과와 같음
 - [ ] 커밋 메시지가 무엇을 했는지 알아볼 수 있음
+- [ ] CI 검사(pytest·ruff)가 초록 (D-16, CI PR 머지 이후)
 - [ ] 머지 방식: **Create a merge commit** 또는 **Rebase and merge** (Squash 금지)
 
 ## AI가 하지 않는 것 (하려고 하면 막는다)
@@ -54,6 +55,8 @@
 
 ## 지금 내가 할 일 (2026-12-08 모듈 설명서 세션 종료 기준)
 - [ ] 이 세션 기록 PR 확인 후 머지
+- [ ] 프로세스 조정 PR(D-16~18) 확인 후 머지. 특히 roadmap 계획 완료일 초안(12-14 / 12-21 / 12-28 / 01-04)이 맞는지
+- [ ] CI PR이 머지되면 GitHub 저장소 Settings → Branches → main 규칙에서 "Require status checks to pass"를 켜고 CI 검사를 필수로 지정 (D-16)
 - [ ] 모듈 설명서 읽어 보기: `simulator/README.md` → `ingest/README.md` → `db/README.md`. 이해 안 되는 곳은 물어보기 (설명서를 고칠 근거)
 - [ ] 다음 세션에서 "UNS 구현 시작해 줘" → 구현 PR(simulator·ingest·db) 리뷰 대기 후 Docker 작동 테스트 (PR 본문의 절차대로, DB 볼륨 초기화 `docker compose down -v` 필요)
 - [ ] 설계 점검 남은 결정 (`docs/reviews/2026-12-08-design-audit.md`)

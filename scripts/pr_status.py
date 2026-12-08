@@ -157,7 +157,7 @@ def open_todos(items: list[str]) -> list[str]:
 
 
 def roadmap_pending(text: str) -> list[str]:
-    """Rows of the 4주 일정 table whose 상태 is not 완료."""
+    """Rows of the 4주 일정 table whose 상태 is not 완료 (optional 4th column: 계획 완료)."""
     rows = []
     in_schedule = False
     for line in text.splitlines():
@@ -167,11 +167,13 @@ def roadmap_pending(text: str) -> list[str]:
         if not in_schedule or not line.startswith("|"):
             continue
         cells = [c.strip() for c in line.strip().strip("|").split("|")]
-        if len(cells) != 3 or cells[0] in ("주차", "") or set(cells[0]) <= set("-: "):
+        if len(cells) < 3 or cells[0] in ("주차", "") or set(cells[0]) <= set("-: "):
             continue
-        week, work, status = cells
+        week, work, status = cells[:3]
+        due = cells[3] if len(cells) > 3 else ""
         if status != "완료":
-            rows.append(f"{week} {work}" + (f" ({status})" if status else ""))
+            extra = ", ".join(x for x in (status, f"계획 {due}" if due else "") if x)
+            rows.append(f"{week} {work}" + (f" ({extra})" if extra else ""))
     return rows
 
 
