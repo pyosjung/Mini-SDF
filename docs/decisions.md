@@ -233,9 +233,12 @@ AI가 대화를 바탕으로 쓰고 사람이 검토한다. 결정은 사람이 
 - 감수한 점: 구현한 AI가 Docker 결과까지 확인하므로 자기 검증이 된다. 기대 결과를 실행 전에 적게 하고, 다른 AI가 리뷰하며, 주차 끝 사람 시연으로 보완한다.
 - 확인 방법: 주차 끝 시연에서 PR 단계에서 놓친 결함이 나오면 ai-log에 남기고, 2주차 끝에 이 방식을 유지할지 본다.
 
-### D-20 OPC UA 주소 공간과 gateway 전달 규칙 (2026-12-08) — 검토 중
+### D-20 OPC UA 주소 공간과 gateway 전달 규칙 (2026-12-08) — 확정
 - 상황: D-5로 설비(OPC UA 서버) → gateway → MQTT 구조를 정했지만 라이브러리·노드 구성·이벤트 전달·재연결 처리가 비어 있었다. simulator가 MQTT를 직접 쓰던 일(telemetry·status·unit 발행, cmd·dispatch 수신, 연결 상태)을 OPC UA 너머로 옮겨야 한다.
-- 결정 (AI 제안, 설계 PR 머지로 확정): spec.md §2 "OPC UA 연결과 gateway"
+- 결정 (사람, 2026-12-09: 아래 세 가지. 나머지 세부는 AI 제안이며 설계 PR 머지로 확정): spec.md §2 "OPC UA 연결과 gateway"
+  - 사람 결정 ① 실적(unit)은 OPC UA 이벤트가 아니라 handshake 방식(`UnitSeq` + `FetchUnits`)으로 전달한다.
+  - 사람 결정 ② 기동 대기 `SIM_DISPATCH_GRACE_S` 기본값을 10초로 한다 (gateway 재연결·MES 재발행이 대기 안에 끝나도록).
+  - 사람 결정 ③ OPC UA 보안(인증서)은 확장 트랙에서 한다. MVP는 익명 + `127.0.0.1:4840`.
   - 라이브러리 `asyncua` (서버·클라이언트 모두 Python). 보안 없음(익명), 인증서는 확장 트랙.
   - 주소 공간은 UNS와 같은 ISA-95 모양(`Plant1/{Area}/Line1/{설비}`). 설비마다 telemetry 필드를 변수로 하나씩 두고, 라인 전체에 걸친 것은 `LineController`에 둔다. 서버 상태를 바꾸는 것은 메서드뿐이다.
   - telemetry: `Seq` 구독 → 설비 변수 Read 한 번. simulator가 한 tick의 값을 양보 없이 한꺼번에 써서 Read 결과가 같은 tick이 되게 한다.
@@ -245,7 +248,7 @@ AI가 대화를 바탕으로 쓰고 사람이 검토한다. 결정은 사람이 
   - 재연결 1초 간격 고정, `SIM_DISPATCH_GRACE_S` 기본값 5 → 10초.
 - 이유
   - 변수를 필드별로 두면 UaExpert에서 설비 계측값이 실제 PLC 태그처럼 보인다 (D-5의 목적: 설비 연동 시연).
-  - `FetchUnits`는 현장에서 PLC 실적 버퍼를 상위 시스템이 읽고 확인하는 handshake 방식과 같은 구조다. gateway가 잠깐 꺼져도 실적(대수)을 잃지 않는다. 실적은 MES 숫자와 바로 이어져 telemetry보다 손실 비용이 크다.
+  - `FetchUnits`는 현장에서 PLC 실적을 상위 시스템이 읽고 확인하는 handshake 방식과 같은 구조다. 생산 실적처럼 잃으면 안 되는 데이터는 handshake가 흔하고, OPC UA 이벤트(Alarms & Conditions)는 주로 알람 통보에 쓴다. 현장 조언대로 비트 대신 늘어나는 번호(`UnitSeq`)를 확인 신호로 쓴다 (AI 조사, 벤더 문서·포럼 기준이라 통계는 아님. 출처는 `docs/study/opcua-gateway.md` 7절). gateway가 잠깐 꺼져도 실적(대수)을 잃지 않는다. 실적은 MES 숫자와 바로 이어져 telemetry보다 손실 비용이 크다.
   - dispatch는 상태(retained)라 마지막 것만 다시 넘기면 되고, cmd는 명령이라 늦게 실행되면 위험하므로 쌓지 않는다.
   - 설비 목록을 browse로 얻어 기준정보 사본을 하나 더 만들지 않는다.
 - 검토한 대안
