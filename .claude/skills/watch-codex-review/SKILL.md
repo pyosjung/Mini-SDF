@@ -12,16 +12,19 @@ description: Claude 구현 PR에 `@codex review`를 단 뒤(PR을 열었거나 p
 
 ```bash
 PR=33
-HEAD=$(gh pr view $PR --json headRefOid --jq .headRefOid)
 for i in $(seq 1 60); do
-  st=$(gh api "repos/{owner}/{repo}/issues/$PR/comments" \
+  # 매번 다시 읽는다: 감시 중에 push되면 새 커밋의 리뷰를 기다려야 한다
+  HEAD=$(gh pr view $PR --json headRefOid --jq .headRefOid)
+  # --paginate: 댓글이 많아 요약 댓글이 2페이지 이후에 있어도 찾는다
+  st=$(gh api --paginate "repos/{owner}/{repo}/issues/$PR/comments" \
         --jq '.[] | select(.user.login=="chatgpt-codex-connector[bot]") | .body' \
       | grep -o 'codex-review-state:v1 {[^>]*}' | tail -1 | grep -o '"code_review":{[^}]*}')
   echo "$st" | grep -q "\"commit_sha\":\"$HEAD\"" && echo "$st" | grep -q '"status":"completed"' && break
   sleep 60
 done
-echo "$st"; gh pr checks $PR
+echo "HEAD=$HEAD $st"; gh pr checks $PR
 ```
+알리기 직전에 `gh pr view $PR --json headRefOid`를 한 번 더 보고, 출력의 `HEAD`와 다르면(그사이 push) 감시를 다시 건다.
 
 ## 2. 완료 판정 (틀리기 쉬운 곳)
 - Codex는 PR에 **요약 댓글 하나**를 두고 매번 고친다. 그 안의 `codex-review-state:v1 {...}`가 원본이다.
