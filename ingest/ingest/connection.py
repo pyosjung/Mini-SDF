@@ -3,7 +3,9 @@
 import json
 from datetime import datetime
 
-CONNECTION_PREFIX = "factory/connection/"
+from .topics import CONNECTION_PREFIX
+
+__all__ = ["CONNECTION_PREFIX", "connection_payload", "parse_connection"]
 
 
 def connection_payload(client_id: str, online: bool, now: datetime) -> str:

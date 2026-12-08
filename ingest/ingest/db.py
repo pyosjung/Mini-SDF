@@ -10,6 +10,8 @@ TELEMETRY_COLUMNS = (
     "ts",
     "equipment_code",
     "status",
+    "idle_reason",
+    "work_order_id",
     "cycle_time_s",
     "vibration_mm_s",
     "current_a",
@@ -24,6 +26,8 @@ def telemetry_row(p: dict) -> tuple:
         p["ts"],
         p["equipment"],
         p["status"],
+        p.get("idle_reason"),
+        p.get("work_order_id"),
         p.get("cycle_time_s"),
         p.get("vibration_mm_s"),
         p.get("current_a"),
@@ -33,9 +37,15 @@ def telemetry_row(p: dict) -> tuple:
     )
 
 
-def write_batch(conn: psycopg.Connection, telemetry: list[dict], alarms: Iterable[Alarm]) -> None:
+def unit_row(u: dict) -> tuple:
+    return (u["ts"], u["unit_id"], u.get("work_order_id"), u.get("vehicle_model"), u["equipment"], u["result"])
+
+
+def write_batch(
+    conn: psycopg.Connection, telemetry: list[dict], alarms: Iterable[Alarm], units: Iterable[dict] = ()
+) -> None:
     """Write one batch in a single transaction. Rows already stored (same unique key) are skipped,
-    so replaying a spooled batch never creates duplicates."""
+    so replaying a spooled batch never creates duplicates (unit events: unique unit_id)."""
     cols = ", ".join(TELEMETRY_COLUMNS)
     with conn.transaction(), conn.cursor() as cur:
         if telemetry:
@@ -52,4 +62,9 @@ def write_batch(conn: psycopg.Connection, telemetry: list[dict], alarms: Iterabl
             "INSERT INTO alarm (ts, equipment_code, level, rule, message, value) "
             "VALUES (%s, %s, %s, %s, %s, %s) ON CONFLICT DO NOTHING",
             [(a.ts, a.equipment, a.level, a.rule, a.message, a.value) for a in alarms],
+        )
+        cur.executemany(
+            "INSERT INTO production_unit (ts, unit_id, work_order_id, vehicle_model, equipment_code, result) "
+            "VALUES (%s, %s, %s, %s, %s, %s) ON CONFLICT (unit_id) DO NOTHING",
+            [unit_row(u) for u in units],
         )

@@ -1,7 +1,11 @@
-"""Pure equipment model. No I/O: step() advances simulated time and returns a telemetry dict."""
+"""Pure equipment model. No I/O.
+
+One machine works on at most one unit (car). The line (line.py) decides which unit it gets and
+where it goes; this class handles health, the work on the current unit and the sensor signals.
+"""
 
 import random
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import datetime
 from enum import Enum
 
@@ -19,11 +23,25 @@ class Status(str, Enum):
     DOWN = "DOWN"
 
 
+class IdleReason(str, Enum):
+    STARVED = "STARVED"  # upstream buffer empty
+    BLOCKED = "BLOCKED"  # finished unit cannot leave: downstream buffer full
+    NO_ORDER = "NO_ORDER"  # first machine: no work order to release
+
+
+@dataclass
+class Unit:
+    unit_id: str
+    work_order_id: int | None
+    vehicle_model: str | None
+
+
 @dataclass
 class Equipment:
     spec: EquipmentSpec
     rng: random.Random
-    status: Status = Status.RUN
+    status: Status = Status.IDLE
+    idle_reason: IdleReason | None = IdleReason.STARVED
     degradation: float = 0.0  # 0 = healthy, 1 = failed
     fault_active: bool = False
     temperature_c: float = AMBIENT_C
@@ -31,67 +49,81 @@ class Equipment:
     ng_total: int = 0
     last_cycle_s: float | None = None
     seq: int = 0  # last published message number (docs/spec.md telemetry.seq)
-    _progress: float = 0.0  # fraction of current unit completed
+    unit: Unit | None = None
+    finished: bool = False  # work on `unit` is done; it waits to leave (BLOCKED if it cannot)
+    defective: bool = False  # judgement of the finished unit
+    _progress: float = 0.0  # fraction of the current unit completed
     _elapsed_unit_s: float = 0.0
-    _idle_left_s: float = 0.0
-    idle_probability_per_s: float = field(default=0.0005)
 
     def inject_fault(self) -> None:
         if self.status != Status.DOWN:
             self.fault_active = True
 
     def repair(self) -> None:
+        """Back to healthy. A unit held while DOWN stays and its remaining work continues."""
         self.fault_active = False
         self.degradation = 0.0
-        self.status = Status.RUN
-        self._idle_left_s = 0.0
+        if self.status == Status.DOWN:
+            self.status = Status.RUN
+            self.idle_reason = None
 
-    def step(self, dt: float, now: datetime) -> dict:
-        """Advance dt simulated seconds and return a telemetry payload (docs/spec.md)."""
-        self._update_health(dt)
-        self._update_idle(dt)
-        if self.status == Status.RUN:
-            self._produce(dt)
-        self._update_temperature(dt)
-        return self._telemetry(now)
-
-    # ----- internals -----
-
-    def _update_health(self, dt: float) -> None:
+    def update_health(self, dt: float) -> None:
         if self.fault_active and self.status != Status.DOWN:
             self.degradation = min(1.0, self.degradation + dt / FAULT_DURATION_S)
-            if self.degradation >= 1.0:
+            # Tolerance: summing many dt/FAULT_DURATION_S steps lands just below 1.0 in floating point.
+            if self.degradation >= 1.0 - 1e-9:
+                self.degradation = 1.0
                 self.status = Status.DOWN
+                self.idle_reason = None
                 self.fault_active = False
 
-    def _update_idle(self, dt: float) -> None:
-        if self.status == Status.DOWN:
-            return
-        if self.status == Status.IDLE:
-            self._idle_left_s -= dt
-            if self._idle_left_s <= 0:
-                self.status = Status.RUN
-        elif self.rng.random() < self.idle_probability_per_s * dt:
-            # Material shortage / upstream starvation
-            self.status = Status.IDLE
-            self._idle_left_s = self.rng.uniform(60, 300)
+    def load(self, unit: Unit) -> None:
+        self.unit = unit
+        self.finished = False
+        self.defective = False
+        self._progress = 0.0
+        self._elapsed_unit_s = 0.0
 
-    def _produce(self, dt: float) -> None:
+    def work(self, dt: float) -> float:
+        """Work up to dt seconds on the loaded unit. Returns the time left over after finishing it
+        (0 if still working). On finishing, judges the unit (defect rate rises with degradation)."""
+        if self.unit is None or self.finished:
+            return dt
         # A degraded machine runs slower.
         cycle = self.spec.nominal_cycle_s * (1 + 0.3 * self.degradation)
-        self._progress += dt / cycle
-        self._elapsed_unit_s += dt
-        while self._progress >= 1.0:
-            self._progress -= 1.0
-            self.last_cycle_s = round(self._elapsed_unit_s + self.rng.gauss(0, 0.5), 2)
-            self._elapsed_unit_s = 0.0
-            ng_rate = self.spec.ng_rate * (1 + 5 * self.degradation)
-            if self.rng.random() < ng_rate:
-                self.ng_total += 1
-            else:
-                self.good_total += 1
+        need = max(0.0, (1.0 - self._progress) * cycle)
+        if dt < need - 1e-9:  # tolerance: summed fractions land just short of 1.0
+            self._progress += dt / cycle
+            self._elapsed_unit_s += dt
+            return 0.0
+        self._elapsed_unit_s += need
+        self.last_cycle_s = round(self._elapsed_unit_s + self.rng.gauss(0, 0.5), 2)
+        self.finished = True
+        self.defective = self.rng.random() < self.spec.ng_rate * (1 + 5 * self.degradation)
+        return max(0.0, dt - need)
 
-    def _update_temperature(self, dt: float) -> None:
+    def unload(self) -> Unit:
+        """Take the finished unit out (passed on as good, or removed as NG) and count it."""
+        unit = self.unit
+        assert unit is not None and self.finished
+        if self.defective:
+            self.ng_total += 1
+        else:
+            self.good_total += 1
+        self.unit = None
+        self.finished = False
+        self.defective = False
+        return unit
+
+    def set_running(self) -> None:
+        self.status = Status.RUN
+        self.idle_reason = None
+
+    def set_idle(self, reason: IdleReason) -> None:
+        self.status = Status.IDLE
+        self.idle_reason = reason
+
+    def update_temperature(self, dt: float) -> None:
         if self.status == Status.DOWN:
             target = AMBIENT_C
         else:
@@ -99,6 +131,35 @@ class Equipment:
         # First-order lag toward target, time constant 120 s.
         alpha = min(1.0, dt / 120.0)
         self.temperature_c += (target - self.temperature_c) * alpha
+
+    def telemetry(self, now: datetime) -> dict:
+        """Telemetry payload (docs/spec.md §2). Increments seq."""
+        self.seq += 1
+        return {
+            "ts": now.isoformat(timespec="milliseconds"),
+            "seq": self.seq,
+            "equipment": self.spec.code,
+            "process": self.spec.process,
+            "status": self.status.value,
+            "idle_reason": self.idle_reason.value if self.idle_reason else None,
+            "work_order_id": self.unit.work_order_id if self.unit else None,
+            "cycle_time_s": self.last_cycle_s,
+            "vibration_mm_s": round(self._vibration(), 3),
+            "current_a": round(self._current(), 2),
+            "temperature_c": round(self.temperature_c, 2),
+            "good_total": self.good_total,
+            "ng_total": self.ng_total,
+        }
+
+    def status_payload(self, now: datetime) -> dict:
+        return {
+            "ts": now.isoformat(timespec="milliseconds"),
+            "equipment": self.spec.code,
+            "status": self.status.value,
+            "idle_reason": self.idle_reason.value if self.idle_reason else None,
+        }
+
+    # ----- signals -----
 
     def _vibration(self) -> float:
         if self.status == Status.DOWN:
@@ -115,19 +176,3 @@ class Equipment:
         base = self.spec.base_current * (0.3 if self.status == Status.IDLE else 1.0)
         level = base * (1 + 0.35 * self.degradation)
         return max(0.0, level + self.rng.gauss(0, 0.03 * base))
-
-    def _telemetry(self, now: datetime) -> dict:
-        self.seq += 1
-        return {
-            "ts": now.isoformat(timespec="milliseconds"),
-            "seq": self.seq,
-            "equipment": self.spec.code,
-            "process": self.spec.process,
-            "status": self.status.value,
-            "cycle_time_s": self.last_cycle_s,
-            "vibration_mm_s": round(self._vibration(), 3),
-            "current_a": round(self._current(), 2),
-            "temperature_c": round(self.temperature_c, 2),
-            "good_total": self.good_total,
-            "ng_total": self.ng_total,
-        }

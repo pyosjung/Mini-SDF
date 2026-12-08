@@ -203,9 +203,9 @@ PHM(3주차)의 목표는 **이 Rule 알람보다 먼저** 이상을 감지하�
 
 | 모듈 | 폴더 | 상태 |
 |---|---|---|
-| 라인 시뮬레이터 | `simulator/` | 1주차 완료, seq·LWT 추가 (UNS·라인 흐름·작업지시 하달 설계 완료, 구현 예정 → OPC UA 서버) |
+| 라인 시뮬레이터 | `simulator/` | 1주차 완료, seq·LWT, UNS 토픽·라인 흐름(버퍼·대기 이유·`unit` 이벤트)·작업지시 하달(dispatch·기동 대기·CLI) 구현 (다음: OPC UA 서버) |
 | OPC UA 게이트웨이 | `gateway/` | 1주차 남음 |
-| 수집·Rule 엔진 | `ingest/` | 1주차 완료, spool·seq 누락 감지·LWT 추가 (UNS 전환·`unit` 이벤트 저장 설계 완료, 구현 예정) |
+| 수집·Rule 엔진 | `ingest/` | 1주차 완료, spool·seq 누락 감지·LWT, UNS 구독·설비별 알람 토픽·`idle_reason`·`work_order_id` 저장·`unit` → `production_unit` 저장 구현 |
 | MES API | `mes-api/` | 2주차 |
 | 대시보드 | `dashboard/` | 3주차 |
 | PHM | `phm/` | 3주차 |

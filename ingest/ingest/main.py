@@ -22,24 +22,12 @@ from .delivery import flush
 from .rules import RuleEngine
 from .sequence import SeqTracker
 from .spool import Spool
+from .topics import TELEMETRY_FILTER, UNIT_FILTER, equipment_topic, parse_telemetry, parse_unit
 
 log = logging.getLogger("ingest")
 
-TELEMETRY_TOPIC = "factory/+/+/telemetry"
-ALARM_TOPIC = "factory/alarms"
 CLIENT_ID = "ingest"
 CONNECTION_TOPIC = f"{CONNECTION_PREFIX}{CLIENT_ID}"
-REQUIRED_FIELDS = ("ts", "equipment", "status")
-
-
-def parse(payload: bytes):
-    try:
-        data = json.loads(payload)
-    except json.JSONDecodeError:
-        return None
-    if not isinstance(data, dict) or any(k not in data for k in REQUIRED_FIELDS):
-        return None
-    return data
 
 
 def try_connect(dsn: str) -> psycopg.Connection | None:
@@ -68,15 +56,16 @@ def main() -> None:
         os.getenv("INGEST_SPOOL_DIR", "spool"),
         max_bytes=int(float(os.getenv("INGEST_SPOOL_MAX_MB", "500")) * 1024 * 1024),
     )
-    inbox: queue.Queue[dict] = queue.Queue(maxsize=100_000)
+    # (kind, payload): kind is "telemetry" or "unit"; both share one queue so a batch keeps arrival order.
+    inbox: queue.Queue[tuple[str, dict]] = queue.Queue(maxsize=100_000)
+    area_of: dict[str, str] = {}  # equipment → process, learned from telemetry (alarm topic)
     seq = SeqTracker()
     client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id=CLIENT_ID)
     client.will_set(CONNECTION_TOPIC, connection_payload(CLIENT_ID, False, utcnow()), qos=1, retain=True)
 
     def on_connect(client, userdata, flags, reason_code, properties):
         log.info("connected to MQTT (%s)", reason_code)
-        client.subscribe(TELEMETRY_TOPIC, qos=0)
-        client.subscribe(f"{CONNECTION_PREFIX}+", qos=1)
+        client.subscribe([(TELEMETRY_FILTER, 0), (UNIT_FILTER, 1), (f"{CONNECTION_PREFIX}+", 1)])
         client.publish(CONNECTION_TOPIC, connection_payload(CLIENT_ID, True, utcnow()), qos=1, retain=True)
 
     def on_connection(client, userdata, msg):
@@ -87,18 +76,22 @@ def main() -> None:
         name, online = status
         (log.info if online else log.warning)("client %s %s", name, "ONLINE" if online else "OFFLINE")
 
-    def on_message(client, userdata, msg):
-        data = parse(msg.payload)
-        if data is None:
-            log.warning("dropping invalid payload on %s", msg.topic)
-            return
-        try:
-            inbox.put_nowait(data)
-        except queue.Full:
-            log.error("ingest queue full; dropping telemetry")
+    def enqueue(kind: str, parser):
+        def on_message(client, userdata, msg):
+            data = parser(msg.payload)
+            if data is None:
+                log.warning("dropping invalid %s payload on %s", kind, msg.topic)
+                return
+            try:
+                inbox.put_nowait((kind, data))
+            except queue.Full:
+                log.error("ingest queue full; dropping %s", kind)
+
+        return on_message
 
     client.on_connect = on_connect
-    client.on_message = on_message
+    client.message_callback_add(TELEMETRY_FILTER, enqueue("telemetry", parse_telemetry))
+    client.message_callback_add(UNIT_FILTER, enqueue("unit", parse_unit))
     client.message_callback_add(f"{CONNECTION_PREFIX}+", on_connection)
     client.connect_async(os.getenv("MQTT_HOST", "localhost"), int(os.getenv("MQTT_PORT", "1883")))
     client.loop_start()
@@ -111,13 +104,16 @@ def main() -> None:
 
     while not stop.is_set():
         stop.wait(flush_s)
-        batch = []
+        batch, units = [], []
         while True:
             try:
-                batch.append(inbox.get_nowait())
+                kind, data = inbox.get_nowait()
             except queue.Empty:
                 break
+            (batch if kind == "telemetry" else units).append(data)
         for p in batch:
+            if isinstance(p.get("process"), str):
+                area_of[p["equipment"]] = p["process"]
             gap = seq.check(p["equipment"], p.get("seq"))
             if gap:
                 log.warning(
@@ -131,16 +127,22 @@ def main() -> None:
         conn, r = flush(
             conn,
             connect=lambda: try_connect(dsn),
-            write_with=lambda c: lambda rows, alarm_rows: write_batch(c, rows, alarm_rows),
+            write_with=lambda c: lambda rows, alarm_rows, unit_rows: write_batch(c, rows, alarm_rows, unit_rows),
             spool=spool,
             telemetry=batch,
             alarms=alarms,
             errors=(psycopg.Error,),
             is_retryable=is_retryable,
+            units=units,
         )
 
-        if r.replayed_rows or r.replayed_alarms:
-            log.info("replayed %d rows, %d alarms from spool (alarms not published)", r.replayed_rows, r.replayed_alarms)
+        if r.replayed_rows or r.replayed_alarms or r.replayed_units:
+            log.info(
+                "replayed %d rows, %d alarms, %d units from spool (alarms not published)",
+                r.replayed_rows,
+                r.replayed_alarms,
+                r.replayed_units,
+            )
         if r.bad_lines:
             log.warning("skipped %d unreadable spool lines", r.bad_lines)
         for path in r.quarantined:
@@ -154,7 +156,8 @@ def main() -> None:
         if r.written:
             for a in alarms:
                 log.info("ALARM %s %s %s value=%s", a.level, a.equipment, a.rule, a.value)
-                client.publish(ALARM_TOPIC, json.dumps(a.to_payload(), ensure_ascii=False), qos=1)
+                topic = equipment_topic(alarm_process(area_of, a.equipment), a.equipment, "alarm")
+                client.publish(topic, json.dumps(a.to_payload(), ensure_ascii=False), qos=1)
 
     info = client.publish(CONNECTION_TOPIC, connection_payload(CLIENT_ID, False, utcnow()), qos=1, retain=True)
     try:
@@ -165,6 +168,12 @@ def main() -> None:
     client.loop_stop()
     if conn is not None:
         conn.close()
+
+
+def alarm_process(area_of: dict[str, str], equipment: str) -> str:
+    """Process of the machine, for the alarm topic. Alarms come from telemetry of the same batch,
+    so it is normally known; without a `process` field fall back to the code prefix (ASSY-02 → ASSY)."""
+    return area_of.get(equipment) or equipment.split("-")[0]
 
 
 def utcnow() -> datetime:

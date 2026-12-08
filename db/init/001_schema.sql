@@ -38,6 +38,10 @@ CREATE TABLE telemetry (
     ts             TIMESTAMPTZ NOT NULL,
     equipment_code TEXT        NOT NULL,
     status         TEXT        NOT NULL CHECK (status IN ('RUN', 'IDLE', 'DOWN')),
+    -- 대기 이유: IDLE일 때만 값이 있다 (docs/spec.md §1 라인 흐름)
+    idle_reason    TEXT        CHECK (idle_reason IN ('STARVED', 'BLOCKED', 'NO_ORDER')),
+    -- 설비에 있는 차의 작업지시. FK 없음: 작업지시 없이 돈 차·MES 밖 ID도 받는다
+    work_order_id  BIGINT,
     cycle_time_s   REAL,
     vibration_mm_s REAL,
     current_a      REAL,
@@ -62,6 +66,21 @@ CREATE TABLE alarm (
 );
 CREATE INDEX alarm_ts_idx ON alarm (ts DESC);
 CREATE UNIQUE INDEX alarm_equipment_rule_ts_idx ON alarm (equipment_code, rule, ts);
+
+-- ===== 실적 =====
+-- unit 이벤트 1건 = 1행: 차 1대가 라인을 떠날 때 (GOOD: 마지막 설비, NG: 불량 판정 설비)
+CREATE TABLE production_unit (
+    id             BIGSERIAL PRIMARY KEY,
+    ts             TIMESTAMPTZ NOT NULL,
+    unit_id        TEXT        NOT NULL,
+    work_order_id  BIGINT,  -- FK 없음 (telemetry.work_order_id와 같은 이유)
+    vehicle_model  TEXT,
+    equipment_code TEXT        NOT NULL REFERENCES equipment (code),
+    result         TEXT        NOT NULL CHECK (result IN ('GOOD', 'NG'))
+);
+-- 고유 인덱스: QoS 1 재전송·spool 재저장의 중복을 막는다 (docs/spec.md §2 unit payload)
+CREATE UNIQUE INDEX production_unit_unit_id_idx ON production_unit (unit_id);
+CREATE INDEX production_unit_work_order_idx ON production_unit (work_order_id, result);
 
 -- ===== MES (2주차에 API 구현) =====
 CREATE TABLE production_plan (

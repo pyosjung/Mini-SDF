@@ -27,6 +27,25 @@ LINE = [
 ]
 
 
+# Buffer capacity (units) between two consecutive machines (docs/spec.md §1 라인 흐름).
+BUFFER_SAME_PROCESS = 1
+BUFFER_BETWEEN_PROCESSES = 5
+
+
+def buffer_capacities(line: list[EquipmentSpec]) -> list[int]:
+    """Capacity of the buffer after each machine except the last (len(line) - 1 entries)."""
+    return [
+        BUFFER_SAME_PROCESS if a.process == b.process else BUFFER_BETWEEN_PROCESSES for a, b in zip(line, line[1:])
+    ]
+
+
+def env_flag(name: str, default: bool) -> bool:
+    value = os.getenv(name)
+    if value is None:
+        return default
+    return value.strip().lower() in ("1", "true", "yes", "on")
+
+
 @dataclass(frozen=True)
 class Settings:
     mqtt_host: str = os.getenv("MQTT_HOST", "localhost")
@@ -35,3 +54,7 @@ class Settings:
     # Simulated seconds per real second. 10 → a 50 s cycle completes every 5 real seconds.
     speed: float = float(os.getenv("SIM_SPEED", "10"))
     seed: int = int(os.getenv("SIM_SEED", "42"))
+    # No work order to release: true → keep releasing units with work_order_id null, false → NO_ORDER.
+    free_run: bool = env_flag("SIM_FREE_RUN", True)
+    # Real seconds after startup during which nothing is released and the latest dispatch wins.
+    dispatch_grace_s: float = float(os.getenv("SIM_DISPATCH_GRACE_S", "5"))

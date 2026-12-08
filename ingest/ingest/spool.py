@@ -15,16 +15,19 @@ SUFFIX = ".jsonl"
 FAILED_SUFFIX = ".failed"
 
 
-def encode_batch(telemetry: list[dict], alarms: list[Alarm]) -> str:
+def encode_batch(telemetry: list[dict], alarms: list[Alarm], units: list[dict] = ()) -> str:
     lines = [json.dumps({"kind": "telemetry", "data": p}, ensure_ascii=False) for p in telemetry]
     lines += [json.dumps({"kind": "alarm", "data": a.to_payload()}, ensure_ascii=False) for a in alarms]
+    lines += [json.dumps({"kind": "unit", "data": u}, ensure_ascii=False) for u in units]
     return "".join(line + "\n" for line in lines)
 
 
-def decode_batch(text: str) -> tuple[list[dict], list[Alarm], int]:
-    """Return (telemetry, alarms, bad_lines). Unreadable lines are skipped and counted."""
+def decode_batch(text: str) -> tuple[list[dict], list[Alarm], list[dict], int]:
+    """Return (telemetry, alarms, units, bad_lines). Unreadable lines are skipped and counted.
+    Files spooled before unit events existed have no unit lines and decode the same way."""
     telemetry: list[dict] = []
     alarms: list[Alarm] = []
+    units: list[dict] = []
     bad = 0
     for line in text.splitlines():
         if not line.strip():
@@ -35,11 +38,13 @@ def decode_batch(text: str) -> tuple[list[dict], list[Alarm], int]:
                 telemetry.append(record["data"])
             elif record["kind"] == "alarm":
                 alarms.append(Alarm(**record["data"]))
+            elif record["kind"] == "unit" and isinstance(record["data"], dict):
+                units.append(record["data"])
             else:
                 bad += 1
         except (json.JSONDecodeError, KeyError, TypeError):
             bad += 1
-    return telemetry, alarms, bad
+    return telemetry, alarms, units, bad
 
 
 class Spool:

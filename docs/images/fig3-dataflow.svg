@@ -57,6 +57,6 @@
     <rect x="264" y="272" width="432" height="66" rx="12" fill="#F4F6FA" stroke="#E8833A" stroke-width="1.5"/>
     <path d="M290 312h22l-11-20zm11-13v5m0 4v.4" fill="none" stroke="#E8833A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
     <text x="328" y="300" font-weight="700">Rule 알람 발생 시</text>
-    <text x="328" y="323">브로커의 factory/alarms에 알람 발행</text>
+    <text x="328" y="323">브로커의 설비별 …/alarm 토픽에 알람 발행</text>
   </g>
 </svg>

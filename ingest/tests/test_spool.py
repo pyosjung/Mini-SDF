@@ -8,15 +8,24 @@ ROW = {"ts": "2026-12-08T00:00:00+00:00", "equipment": "ASSY-02", "status": "RUN
 ALARM = Alarm("2026-12-08T00:00:00+00:00", "ASSY-02", "WARN", "vibration_warn", "진동 경고", 7.4)
 
 
+UNIT = {"ts": "2026-12-08T00:00:00+00:00", "unit_id": "B-1", "work_order_id": None,
+        "vehicle_model": None, "equipment": "PAINT-02", "result": "NG"}
+
+
 def test_encode_decode_roundtrip():
-    t, a, bad = decode_batch(encode_batch([ROW], [ALARM]))
-    assert t == [ROW] and a == [ALARM] and bad == 0
+    t, a, u, bad = decode_batch(encode_batch([ROW], [ALARM], [UNIT]))
+    assert t == [ROW] and a == [ALARM] and u == [UNIT] and bad == 0
+
+
+def test_decode_without_units_gives_empty_list():
+    t, a, u, bad = decode_batch(encode_batch([ROW], [ALARM]))
+    assert u == [] and bad == 0
 
 
 def test_decode_skips_broken_lines():
     text = encode_batch([ROW], []) + '{"kind": "telemetry", "da\n' + '{"kind": "other", "data": {}}\n'
-    t, a, bad = decode_batch(text)
-    assert t == [ROW] and a == [] and bad == 2
+    t, a, u, bad = decode_batch(text)
+    assert t == [ROW] and a == [] and u == [] and bad == 2
 
 
 def test_files_come_back_oldest_first(tmp_path):
