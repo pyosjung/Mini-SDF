@@ -1,11 +1,19 @@
 ---
 name: watch-codex-review
-description: Claude 구현 PR에 `@codex review`를 단 뒤(PR을 열었거나 push한 직후) Codex 리뷰가 최신 커밋에 끝날 때까지 백그라운드로 지켜보고, 지적이 있으면 고치고, 없으면 사람에게 머지하라고 알린다. AGENTS.md 협업 > 검증 > 리뷰 흐름의 절차.
+description: Claude 구현 PR을 열거나 push하기 직전(자체 점검)과 `@codex review`를 단 뒤에 쓴다. 올리기 전에 Code Review Rules로 먼저 점검하고, 리뷰를 요청한 뒤에는 Codex 리뷰가 최신 커밋에 끝날 때까지 백그라운드로 지켜보고, 지적이 있으면 고치고, 없으면 사람에게 머지하라고 알린다. AGENTS.md 협업 > 검증 > 리뷰 흐름의 절차.
 ---
 
 # Codex 리뷰 감시 (Claude 구현 PR)
 
 규칙은 `AGENTS.md` 협업 > 검증 > 리뷰 흐름이 원본이다. 이 파일은 그 절차와 명령이다.
+
+## 0. 올리기 전에 자체 점검한다
+Codex 리뷰는 한 번 돌 때마다 시간과 토큰(지적을 읽고 고치고 다시 감시)이 든다. 리뷰 횟수를 줄이려고, PR을 열거나 push하기 전에 Claude가 바뀐 내용(`git diff main...HEAD`)을 `AGENTS.md` "Code Review Rules"로 먼저 본다. 특히 Codex가 자주 잡는 것:
+- 같은 종류의 코드가 여러 곳이면 한 곳만 고치지 않았는가 (PR #34: 페이지 넘김을 두 조회 중 하나에만 적용)
+- 시작할 때 한 번 읽은 값이 그사이 바뀔 수 있는가 (PR #34: 감시 중 push된 최신 커밋)
+- 라이브러리가 콜백·스레드·형 검사를 어떻게 다루는지 확인했는가 (PR #33: asyncua의 동기 메서드는 스레드 풀에서 실행)
+- 장애·재시작·중복·순서·용량, spec 기준값, 테스트 경계값
+자체 점검은 Codex 리뷰를 대신하지 않는다 (자기 검증 금지). 리뷰 전에 고칠 수 있는 것을 미리 줄이는 것뿐이다.
 
 ## 1. 리뷰 요청 직후 감시를 건다
 `gh pr comment <PR> --body "@codex review"` 다음에 바로, Bash `run_in_background: true`로 실행한다 (1분 간격, 최대 1시간).
