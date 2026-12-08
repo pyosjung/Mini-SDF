@@ -85,13 +85,13 @@ docker compose exec db psql -U sdf -d sdf -c "SELECT ts, equipment_code, level, 
 ## 테스트
 
 ```bash
-pip install -r simulator/requirements.txt -r ingest/requirements.txt pytest ruff
+pip install -r simulator/requirements.txt -r gateway/requirements.txt -r ingest/requirements.txt pytest ruff
 python -m pytest
 ruff check .
 ```
 
 ## 문서
-- 모듈 설명서 (코드를 읽지 않고 동작 이해): [simulator](simulator/README.md) · [ingest](ingest/README.md) · [db](db/README.md)
+- 모듈 설명서 (코드를 읽지 않고 동작 이해): [simulator](simulator/README.md) · [gateway](gateway/README.md) · [ingest](ingest/README.md) · [db](db/README.md)
 - [docs/roadmap.md](docs/roadmap.md) — 확정 기획: 대상 직무, 기술 스택, MVP 범위, 일정, 확장 트랙
 - [docs/spec.md](docs/spec.md) — 토픽, payload, Rule, 스키마 (모든 모듈의 공통 계약), 모듈별 진행 상황
 - [docs/decisions.md](docs/decisions.md) — 설계 결정과 이유 (AI가 대화를 바탕으로 쓰고 사람이 검토·확정)

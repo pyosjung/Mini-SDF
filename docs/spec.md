@@ -52,7 +52,7 @@ ISA-95 계층: `msdf`(기업) / `plant1`(사이트) / `{area}`(영역) / `line1`
 - 설비 단위가 아닌 메시지는 `msdf/plant1/mes/...`(MES 업무), `msdf/plant1/sys/...`(시스템)에 둔다. 설비 토픽과 깊이가 달라 와일드카드가 섞이지 않는다.
 - payload의 `equipment` 필드가 원본이다. 받는 쪽은 토픽에서 설비를 뽑지 않고 payload를 쓴다 (토픽은 라우팅용).
 
-| 토픽 | 발행자 (지금 → gateway 도입 후) | 구독자 | 주기 | QoS | retain | 설명 |
+| 토픽 | 발행자 (gateway 도입 전 → 지금) | 구독자 (gateway 도입 전 → 지금) | 주기 | QoS | retain | 설명 |
 |---|---|---|---|---|---|---|
 | `msdf/plant1/{area}/line1/{equipment}/telemetry` | simulator → gateway | ingest, (phm, dashboard) | 1초 | 0 | X | 설비 계측값 |
 | `msdf/plant1/{area}/line1/{equipment}/status` | simulator → gateway | (dashboard) | 상태·대기 이유 변경 시 | 1 | O | 현재 상태 |
@@ -163,7 +163,7 @@ gateway 도입 후 simulator는 OPC UA 서버만 열고 MQTT에 붙지 않는다
 simulator (OPC UA 서버) ◀──OPC UA──▶ gateway ◀──MQTT──▶ Mosquitto ◀──▶ ingest · 운영자 CLI · (mes-api, dashboard)
 ```
 
-- 라이브러리: `asyncua` (서버·클라이언트 모두). 버전은 구현 PR의 `requirements.txt`에서 고정한다.
+- 라이브러리: `asyncua` (서버·클라이언트 모두). 버전은 `requirements.txt`에서 고정한다 (2.1.0, Python 3.10 이상).
 - 엔드포인트: `opc.tcp://simulator:4840/msdf/` (gateway 설정 `OPCUA_URL`). 보안 없음(SecurityPolicy None, 익명 접속).
   compose 내부망 + 호스트 `127.0.0.1:4840`(UaExpert 확인용). PR 확인용 override(`docker-compose.prtest.yml`)는 이 포트도 열지 않는다. 인증서 보안은 확장 트랙(설비연동).
 - 네임스페이스 URI `urn:msdf:plant1`. 네임스페이스 번호는 고정하지 않고 연결할 때 URI로 찾는다.
@@ -311,8 +311,8 @@ PHM(3주차)의 목표는 **이 Rule 알람보다 먼저** 이상을 감지하�
 
 | 모듈 | 폴더 | 상태 |
 |---|---|---|
-| 라인 시뮬레이터 | `simulator/` | 1주차 완료, seq·LWT, UNS 토픽·라인 흐름(버퍼·대기 이유·`unit` 이벤트)·작업지시 하달(dispatch·기동 대기·CLI) 구현 (다음: OPC UA 서버) |
-| OPC UA 게이트웨이 | `gateway/` | 설계만 됨 (주소 공간·전달 규칙·장애 처리, §2 "OPC UA 연결과 gateway", D-20). 구현 남음 (simulator의 OPC UA 서버 전환 포함) |
+| 라인 시뮬레이터 | `simulator/` | 1주차 완료, UNS 토픽·라인 흐름(버퍼·대기 이유·`unit` 이벤트)·작업지시 하달(dispatch·기동 대기·CLI) 구현. OPC UA 서버로 전환(주소 공간·메서드·unit 버퍼, MQTT 직접 연결 제거, 기동 대기 10초) |
+| OPC UA 게이트웨이 | `gateway/` | 구현 (§2 "OPC UA 연결과 gateway", D-20): telemetry·status·unit(최소 한 번)·cmd·dispatch 전달, connection 2종, 1초 재연결, `BootId`로 재시작 인식 |
 | 수집·Rule 엔진 | `ingest/` | 1주차 완료, spool·seq 누락 감지·LWT, UNS 구독·설비별 알람 토픽·`idle_reason`·`work_order_id` 저장·`unit` → `production_unit` 저장 구현 |
 | MES API | `mes-api/` | 2주차 |
 | 대시보드 | `dashboard/` | 3주차 |

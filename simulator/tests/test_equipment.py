@@ -1,13 +1,11 @@
 """Equipment signals and health (docs/spec.md §2 cmd, telemetry). Driven through a one-machine line,
 which always has work (free run) and can always pass units on, so it never waits."""
 
-import json
 from datetime import datetime, timezone
 
 from simulator.config import LINE
 from simulator.equipment import FAULT_DURATION_S, Status
 from simulator.line import Line
-from simulator.main import connection_payload
 from simulator.orders import OrderQueue
 
 NOW = datetime(2026, 12, 8, tzinfo=timezone.utc)
@@ -117,11 +115,3 @@ def test_repair_restores_machine_and_resumes_production():
 def test_seq_increases_by_one_per_step():
     line, _ = solo()
     assert [p["seq"] for p in run(line, 50)] == [1, 2, 3, 4, 5]
-
-
-def test_connection_payload_format():
-    assert json.loads(connection_payload("simulator", False, NOW)) == {
-        "client": "simulator",
-        "online": False,
-        "ts": "2026-12-08T00:00:00.000+00:00",
-    }
