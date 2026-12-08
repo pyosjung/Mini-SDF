@@ -26,6 +26,10 @@ AI(Claude Code, Codex)와 함께 작업하며 생긴 판단과 수정 기록. �
 | 2026-12-08 | Codex | 그림 4 SVG (Codex 리뷰로 발견, [PR #13](https://github.com/pyosjung/Mini-SDF/pull/13) P2) | 하단 설명 두 줄을 같은 높이에 두고 긴 설명을 오른쪽 정렬해, 글꼴이 넓어지면 앞 문구를 덮음. Claude 리뷰는 수정 전 렌더링 이미지와 이 PC의 Pretendard 글꼴로 봐서 놓침 | 설명을 다음 줄로 내리고 카드 높이를 늘림 (c011859, Codex). Claude가 수정본을 다시 렌더링해 확인 |
 | 2026-12-08 | Claude Code | 저장소 이메일 비공개 (머지 커밋을 확인하다 발견) | 저장소를 다시 만들 때 커밋 이메일만 noreply로 맞추고, GitHub 웹에서 머지하면 계정 기본 이메일이 머지 커밋에 들어간다는 점을 안내하지 않음. 공개 main의 머지 커밋 6개(PR #1~#5, #7)에 개인 이메일이 노출됨 | 사람이 GitHub "Keep my email addresses private"를 켬(이후 머지는 noreply 확인). 기존 기록은 사람 결정으로 다시 쓰지 않음 |
 | 2026-12-08 | Claude Code | 세션 시작 브리핑 hook (세션 정리 중 실행해 보고 발견) | 같은 날 세션 요약을 파일 이름순으로 골라, 한글 주제(`협업…`)가 나중 파일(`llm-…`)보다 뒤로 정렬돼 오래된 요약의 다음 할 일을 보여 줌. 앞서 "같은 날 세션이 늘면 검토"로 미뤄 둔 위험이 실제로 생김 | 날짜 다음에 git에 추가된 시각으로 고르도록 수정, 커밋 전 파일은 가장 최신으로 봄. 테스트 2개 추가 (이 세션 기록 PR) |
+| 2026-12-08 | Claude Code | 시뮬레이터 설계(1주차) (Codex 설계 점검으로 발견, [PR #19](https://github.com/pyosjung/Mini-SDF/pull/19) #3) | 설비 8대가 서로 독립적으로 생산 수를 올려, 앞 공정이 고장 나도 뒤 공정과 완성 대수가 계속 늘어남. MES 작업지시별 실적의 원천도 없었음 | 사람이 "반드시 해결"로 판단 → 라인 흐름(D-13)·작업지시 하달(D-14) 설계 ([PR #20](https://github.com/pyosjung/Mini-SDF/pull/20)), 구현 예정 |
+| 2026-12-08 | Claude Code | 설계 문서 일관성 (Codex 설계 점검으로 발견, [PR #19](https://github.com/pyosjung/Mini-SDF/pull/19) #7) | spec §3은 spool 용량 초과 시 "가장 오래된 파일부터" 버린다고 했지만 구현은 `.failed`를 먼저 지우고 방금 묶음은 남김. D-9는 Docker 확인을 마쳤는데 '예정'으로 남음. overview의 "최대 1초 유실"이 ingest 중단 중 QoS 0 유실을 빠뜨림 | 정정 PR 예정 (다음 할 일) |
+| 2026-12-08 | Claude Code | 작업지시 하달 설계 (Codex 리뷰로 발견, [PR #20](https://github.com/pyosjung/Mini-SDF/pull/20) P2) | 재시작 직후 오래된 retained dispatch를 먼저 받으면 그 작업지시가 "이미 아는 것"이 되어 MES가 다시 보낸 최신 `remaining`을 무시. D-14에 적은 완화책이 작동하지 않음 | 기동 후 `SIM_DISPATCH_GRACE_S` 동안 투입을 미루고 마지막 dispatch 사용 (2d8d2f1) |
+| 2026-12-08 | Claude Code | 실적 방식 설명 (대화 중 사람 질문으로 코드 확인하다 발견) | 실적 방식 A를 "검사 공정 카운트"로 설명했으나 시뮬레이터에 검사 공정이 없음. 코드를 읽기 전에 일반론으로 설명함 | 시뮬레이터 코드를 읽고 "마지막 설비 ASSY-03"으로 정정 |
 
 ## 작성 요령
 - 프롬프트 원문보다 **무엇을 요청했고, 어디가 틀렸고, 어떻게 확인했는지**를 쓴다.
