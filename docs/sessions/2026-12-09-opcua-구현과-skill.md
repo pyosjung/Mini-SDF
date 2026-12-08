@@ -1,0 +1,28 @@
+# 2026-12-09 OPC UA·gateway 구현, Codex 리뷰 감시와 skill 분리
+
+- **요청**
+  - OPC UA 구현 PR 만들기 (D-20 설계대로)
+  - Codex 리뷰 확인을 Claude가 자동으로 계속 하고, 끝나면 머지하라고 알리기
+  - 메모리와 AGENTS.md·skill의 차이, 리뷰 감시의 토큰 최적화 방법 설명
+  - AGENTS.md에서 특정 작업 때만 필요한 절차를 skill로 옮기기, 세션 정리
+- **AI가 한 것**
+  - [PR #33](https://github.com/pyosjung/Mini-SDF/pull/33) `[고위험 1,2,3]` simulator를 asyncua 2.1.0 OPC UA 서버로 전환(MQTT 직접 연결 제거, 주소 공간·메서드 4종·unit 버퍼, 기동 대기 10초), `gateway/` 새 모듈(telemetry·status·unit 최소 한 번·cmd·dispatch·connection 2종·1초 재연결), compose·README·spec §5
+    - 테스트 182개(같은 프로세스 asyncua 서버 통합 테스트 포함), Docker 확인 6항목: gateway 재시작 후 #101 GOOD 9 + NG 1 = 10, simulator 재시작 후 seq 1부터·기동 → dispatch 전달 0.39초, 브로커 재시작 후 retained 복원, `uals` 주소 공간
+    - Codex P1(동기 메서드가 스레드 풀에서 실행 → 실적 누락 가능)을 `async def`로 고침
+  - [PR #34](https://github.com/pyosjung/Mini-SDF/pull/34) AGENTS.md 리뷰 흐름에 "리뷰 확인을 사람에게 맡기지 않는다" 규칙, `.claude/skills/watch-codex-review` (자체 점검 → 감시 → 판정 → 알림). Codex P2 3건 반영
+  - [PR #35](https://github.com/pyosjung/Mini-SDF/pull/35) AGENTS.md 168 → 144줄: `delegate-to-codex`, `session-wrapup`, `design-audit` skill로 분리, 옛 `[복잡]/[단순]` 설명 삭제. Codex 리뷰 한 번에 통과
+  - 이 세션 정리를 `session-wrapup` skill로 처음 진행
+- **사람의 결정**
+  - Codex 리뷰 감시는 Claude가 백그라운드로 계속 하고 끝나면 머지를 안내한다
+  - 이런 규칙·절차는 Claude 개인 메모리가 아니라 저장소(AGENTS.md·`.claude/skills/`)에 둔다 (메모리의 같은 내용은 지움)
+  - PR을 올리기 전 Claude 자체 점검 단계를 둔다 (리뷰 왕복을 줄이기 위해)
+  - AGENTS.md의 Codex 위임·세션 정리·설계 점검 절차를 skill로 옮긴다
+- **커밋·PR**: #33 (55698da, e642133), #34 (8840913, 81bc961, 308ce62, 147417b), #35 (3c348bf), 세션 정리 (이 PR)
+- **토큰**: 요청 135, 도구 250, 캐시읽기 25,170.4k, 출력 144.5k, API 환산 $9.99 (`docs/token-log.md`)
+- **다음 할 일**
+  - PR #35가 머지됐는지 확인 (세션 정리 시작 때 아직 OPEN이었음)
+  - 1주차 마무리: 사람의 통합 시연(12-14) 결과를 보고 roadmap 일정표 1주차 '완료'·실제 완료일 갱신
+  - 2주차 첫 세션: `design-audit` skill로 기획·설계 전체 점검을 먼저 제안 (주차가 바뀐 뒤 첫 세션)
+  - 2주차 수직 슬라이스: mes-api 조회 엔드포인트 1개 + 대시보드 화면 1개. 위험도 판정 후 새 결정(엔드포인트·화면 구성)이 있으면 설계 PR 먼저 (D-17)
+  - 2주차 MES의 dispatch 재발행(`sys/connection/simulator` online 수신 시)은 gateway 동작과 맞물리므로 spec §2 dispatch·connection 절대로 구현
+  - 사람 결정 남음: 점검 #6, #10, #4, D-3 (human-guide)
