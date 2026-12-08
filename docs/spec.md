@@ -169,13 +169,17 @@ PHM(3주차)의 목표는 **이 Rule 알람보다 먼저** 이상을 감지하�
 ### 수집 신뢰성 (ingest)
 - **spool**: DB 저장에 실패한 묶음은 `INGEST_SPOOL_DIR`에 JSON Lines 파일 하나(`{UTC시각}-{순번}.jsonl`)로 보관한다.
   매 flush 주기마다 오래된 파일부터 다시 저장하고 성공하면 지운다. spool이 남아 있는 동안 새 묶음도 spool 뒤에 붙인다(순서 유지).
-  전체 크기가 `INGEST_SPOOL_MAX_MB`를 넘으면 가장 오래된 파일부터 버린다.
+  전체 크기가 `INGEST_SPOOL_MAX_MB`를 넘으면 `.failed` 파일(아래)을 먼저, 그다음 가장 오래된 파일부터 버린다.
+  방금 저장한 묶음은 그것 하나만으로 상한을 넘어도 버리지 않는다.
 - spool에서 다시 저장한 알람은 DB에만 넣고 MQTT로 발행하지 않는다 (지난 알람을 실시간 알람처럼 보내지 않기 위해).
 - 데이터 자체가 잘못돼 다시 넣어도 실패하는 묶음(제약 위반 등)은 `.failed` 파일로 따로 두고 재시도 대상에서 뺀다
   (뒤의 데이터를 막지 않게 하기 위해). 연결 오류만 재시도한다.
 - DB가 끊기면 루프마다 한 번만 재연결을 시도하고, 그동안 들어온 데이터는 spool로 보낸다. 기동 시 DB가 꺼져 있어도 기다리지 않고 같은 방식으로 spool에 보관한다.
 - 다시 저장하다 중복이 생겨도 고유 인덱스와 `ON CONFLICT DO NOTHING`으로 무시된다.
-- 한계: ingest 프로세스가 죽으면 아직 DB에도 spool에도 쓰지 않은 수신 큐 데이터(최대 flush 주기 1초분)는 사라진다.
+- 한계 (두 가지)
+  - ingest 프로세스가 죽으면 아직 DB에도 spool에도 쓰지 않은 수신 큐 데이터(최대 flush 주기 1초분)는 사라진다.
+  - ingest가 꺼져 있는 동안 발행된 메시지는 persistent session이 없어 브로커가 보관하지 않으므로 받지 못한다 (꺼져 있던 시간만큼 빈다. telemetry는 QoS 0).
+  - 둘 다 확장 트랙(무손실 수집: QoS 1 + persistent session)에서 보완한다.
 - **seq 누락 감지**: 설비별 직전 seq보다 큰 값으로 건너뛰면 누락으로 보고 경고 로그를 남긴다.
   직전보다 작거나 같으면 시뮬레이터 재시작으로 보고 기준을 다시 잡는다. seq가 없는 payload는 검사하지 않는다.
 
@@ -195,14 +199,14 @@ PHM(3주차)의 목표는 **이 Rule 알람보다 먼저** 이상을 감지하�
 
 ## 5. 모듈 소유
 
-일정과 전체 기획은 `docs/roadmap.md` 참고.
+모듈별 진행 상황의 원본은 이 표다 (README·roadmap에는 적지 않는다). 일정·기술 스택·전체 기획은 `docs/roadmap.md` 참고.
 
-| 모듈 | 폴더 | 언어 | 상태 |
-|---|---|---|---|
-| 라인 시뮬레이터 | `simulator/` | Python | 1주차 완료, seq·LWT 추가 (UNS·라인 흐름·작업지시 하달 설계 완료, 구현 예정 → OPC UA 서버) |
-| OPC UA 게이트웨이 | `gateway/` | Python | 1주차 남음 |
-| 수집·Rule 엔진 | `ingest/` | Python | 1주차 완료, spool·seq 누락 감지·LWT 추가 (UNS 전환·`unit` 이벤트 저장 설계 완료, 구현 예정) |
-| MES API | `mes-api/` | Java 21 + Spring Boot | 2주차 |
-| 대시보드 | `dashboard/` | React + TS | 3주차 |
-| PHM | `phm/` | Python | 3주차 |
-| SD Brain-lite | `brain/` | Python | 4주차 |
+| 모듈 | 폴더 | 상태 |
+|---|---|---|
+| 라인 시뮬레이터 | `simulator/` | 1주차 완료, seq·LWT 추가 (UNS·라인 흐름·작업지시 하달 설계 완료, 구현 예정 → OPC UA 서버) |
+| OPC UA 게이트웨이 | `gateway/` | 1주차 남음 |
+| 수집·Rule 엔진 | `ingest/` | 1주차 완료, spool·seq 누락 감지·LWT 추가 (UNS 전환·`unit` 이벤트 저장 설계 완료, 구현 예정) |
+| MES API | `mes-api/` | 2주차 |
+| 대시보드 | `dashboard/` | 3주차 |
+| PHM | `phm/` | 3주차 |
+| SD Brain-lite | `brain/` | 4주차 |

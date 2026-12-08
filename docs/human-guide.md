@@ -5,12 +5,7 @@
 
 ## 내 역할 한 줄 요약
 **결정하고, 확인하고, 머지한다.** 코드 작성과 기록은 AI가 하고, 최종 판단과 실제 동작 확인은 내가 한다.
-
-| 담당 | 하는 일 |
-|---|---|
-| 나 | 기획·설계 최종 결정, PR 머지, Docker 작동 테스트, 계정·토큰 관리, Codex에 작업 시작시키기 |
-| Claude Code | 설계 정리(spec·decisions), 고위험 구현, Codex PR 리뷰, 기록(ai-log·세션 요약) |
-| Codex | 저위험 구현, Claude PR 리뷰 |
+그 밖에 계정·토큰 관리와 Codex에 작업 시작시키기도 내가 한다. 세 담당의 역할표는 `AGENTS.md` 협업 > 역할에 있다.
 
 ## 내가 관여해야 하는 때
 
@@ -44,7 +39,7 @@
 | 항목 | 현재 상태 | 바꿀 때 |
 |---|---|---|
 | 저장소 | `pyosjung/Mini-SDF`, Public | |
-| gh 토큰 | fine-grained, Mini-SDF만, Contents·Pull requests 읽기/쓰기 | 4주차 CI 때 Workflows 권한 추가 |
+| gh 토큰 | fine-grained, Mini-SDF만, Contents·Pull requests 읽기/쓰기 | CI PR(1주차, D-16) 전에 Workflows 권한 추가 (`.github/workflows/` 파일 push에 필요) |
 | main 보호 규칙 | 삭제·force push 금지, PR 필수, Squash 끔 | |
 | 비밀 값 | `.env`(로컬, 커밋 안 함), GitHub Secrets(CI) | |
 
@@ -55,6 +50,7 @@
 
 ## 지금 내가 할 일 (2026-12-08 방법론 평가·프로세스 조정 세션 종료 기준)
 - [ ] 이 세션 정리 PR #25(표기 변경 포함) 확인 후 머지. 오늘 세션을 더 하면 머지하지 말고 열어 둔다 (다음 세션 정리가 같은 PR에 추가됨)
+- [ ] CI PR 전에 gh 토큰에 Workflows 읽기/쓰기 권한 추가 (없으면 워크플로 파일 push가 거절됨)
 - [ ] 다음 세션에서 "CI PR 만들어 줘" → 머지 후 GitHub 저장소 Settings → Branches → main 규칙에서 "Require status checks to pass"를 켜고 CI 검사를 필수로 지정 (D-16)
 - [ ] 이어서 "UNS 구현 시작해 줘" → 구현 PR(simulator·ingest·db) 리뷰 대기 후 Docker 작동 테스트 (PR 본문 절차대로, DB 볼륨 초기화 `docker compose down -v` 필요)
 - [ ] 모듈 설명서 읽어 보기: `simulator/README.md` → `ingest/README.md` → `db/README.md`. 이해 안 되는 곳은 물어보기
