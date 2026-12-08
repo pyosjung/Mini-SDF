@@ -128,11 +128,16 @@ MES가 라인에 내린 투입 대기열 **전체**를 retained로 발행한다 
 ```
 - `remaining`: MES 기준 아직 실적(`unit` 이벤트)이 없는 대수 = `quantity` − (GOOD + NG).
 - 시뮬레이터는 처음 보는 `work_order_id`면 `remaining`대를 투입 목록에 넣는다. 이미 아는 작업지시는 `remaining`을 무시하고 자기가 투입한 수를 따른다 (라인 안 재공을 두 번 투입하지 않기 위해).
+  MQTT만 끊겼다 다시 붙어 retained를 다시 받는 경우도 프로세스가 살아 있으면 재공이 그대로이므로 같은 규칙을 따른다.
 - 목록에서 빠진 작업지시는 더 투입하지 않는다 (취소·보류). 이미 라인 안에 있는 차는 끝까지 간다.
 - 같은 내용을 여러 번 받아도 결과가 같다 (상태 발행이라 중복·재전송에 안전).
-- 재시작: 시뮬레이터는 기동 시 retained 메시지로 대기열을 받는다. 이때 재공은 사라졌으므로 `remaining`만큼 다시 투입하면 맞다.
-  단, retained의 `remaining`이 오래됐으면 더 많이 투입할 수 있다. 그래서 MES는 `sys/connection/simulator`(또는 gateway)의 `online: true`를 받으면 dispatch를 최신 값으로 다시 발행한다.
-  초과 투입된 차는 그대로 실적에 들어가고 MES가 초과 수량으로 보여 준다.
+- **기동 대기 (프로세스 시작 직후)**: 시뮬레이터는 기동 후 `SIM_DISPATCH_GRACE_S`(기본 5초, 실제 시간) 동안 **투입하지 않고**,
+  그동안 받은 dispatch 중 **마지막 것**으로 대기열을 만든다 (그 사이에 온 dispatch는 앞의 것을 통째로 바꾼다. "이미 아는 작업지시" 규칙은 대기가 끝난 뒤부터 적용).
+  - 이유: 기동 직후 먼저 받는 retained dispatch는 오래됐을 수 있다. MES는 `sys/connection/simulator`(또는 gateway)의 `online: true`를 받으면 dispatch를 최신 값으로 다시 발행하므로,
+    대기 중에 최신 값이 도착하면 그것이 오래된 값을 대신한다. 재공은 재시작으로 사라졌으므로 최신 `remaining`만큼 투입하면 정확하다.
+  - 예: 100대 중 60대 실적, retained는 `remaining: 100`, MES 재발행은 `remaining: 40` → 대기가 끝나면 40대만 투입.
+  - 한계: 대기 시간 안에 MES가 다시 발행하지 못하면(MES 정지 등) retained 값으로 투입해 초과 투입될 수 있다. 초과된 차도 실적에 들어가고 MES가 초과 수량으로 보여 준다.
+  - `SIM_FREE_RUN`의 작업지시 없는 투입도 대기가 끝난 뒤 시작한다.
 - 2주차 전까지는 CLI로 발행한다: `python -m simulator.control dispatch 17 AVANTE 100` (대기열 끝에 추가), `python -m simulator.control dispatch --clear`.
 
 ### alarm payload

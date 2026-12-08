@@ -160,9 +160,11 @@ AI가 대화를 바탕으로 쓰고 사람이 검토한다. 결정은 사람이 
 - 감수한 점
   - telemetry payload·DB 스키마가 바뀐다 (DB 볼륨 초기화 필요).
   - ingest가 꺼진 동안의 `unit` 이벤트는 빠진다 (D-7 한계). 설비 카운트 차분으로 빠진 수를 알 수 있다.
-  - 시뮬레이터 재시작 직후 retained `remaining`이 오래됐으면 초과 투입될 수 있다 → MES가 시뮬레이터 `online` 때 dispatch를 다시 발행해 줄인다.
+  - 시뮬레이터 재시작 직후 retained `remaining`이 오래됐을 수 있다 → 기동 후 `SIM_DISPATCH_GRACE_S`(5초) 동안 투입을 미루고, 그동안 MES가 `online`을 보고 다시 발행한 최신 dispatch로 대기열을 바꾼다.
+    MES가 그 안에 다시 발행하지 못하면 초과 투입될 수 있다 (Codex 리뷰로 보강, PR #20).
+  - 검토한 대안 (재시작 보정): 투입 수를 재공·완료 시각으로 매번 다시 계산 — MES 집계 지연과 두 시스템의 시계 차이 때문에 경계에서 틀릴 수 있어, 기동 시 한 번만 최신 값으로 맞추는 쪽을 골랐다.
   - mes-api가 MQTT로 dispatch를 발행해야 한다. Spring에서 쓸 MQTT 라이브러리는 2주차 MES 설계에서 정한다.
-- 확인 방법: CLI로 작업지시 2건 하달 → 순서대로 투입되고 `production_unit`에 작업지시별 GOOD+NG = quantity. 시뮬레이터 재시작 후 남은 수만 다시 투입되는지 확인.
+- 확인 방법: CLI로 작업지시 2건 하달 → 순서대로 투입되고 `production_unit`에 작업지시별 GOOD+NG = quantity. 시뮬레이터 재시작 후 남은 수만 다시 투입되는지 확인. 단위 테스트: 기동 대기 중 오래된 dispatch → 최신 dispatch 순서로 받으면 최신 `remaining`만 투입.
 
 ### D-15 UNS 토픽 형식 (2026-12-08) — 확정
 - 상황: D-5에서 UNS를 쓰기로 했지만 형식은 예시(`telemetry|status`)만 있었다. 제어·알람·연결 토픽의 새 주소가 비어 있었다 (Codex 설계 점검 #1).
