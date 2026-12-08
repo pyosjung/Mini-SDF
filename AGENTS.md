@@ -66,7 +66,8 @@
 - 단위 테스트·ruff는 구현한 AI가 돌리고 결과를 PR 본문에 적는다.
 - Docker 작동 테스트도 구현한 AI가 한다 (D-19). 동작이 바뀌는 PR은 본문에 **'Docker 확인' 절**을 둔다.
   - 기대 결과를 실행 **전에** 적고, 실행한 명령과 실제 출력(핵심 줄)을 붙인다.
-  - 사람의 데이터를 건드리지 않도록 별도 compose 프로젝트에서 돌린다: `docker compose -p msdf-prtest up --build -d` → 확인 → `docker compose -p msdf-prtest down -v`.
+  - 사람의 데이터·포트를 건드리지 않도록 별도 compose 프로젝트에서, 호스트 포트를 열지 않는 override(`docker-compose.prtest.yml`)와 함께 돌린다. 확인은 `exec`로 컨테이너 안에서 한다.
+    `docker compose -p msdf-prtest -f docker-compose.yml -f docker-compose.prtest.yml up --build -d` → 확인 → 같은 옵션으로 `down -v`.
   - Codex 구현 PR에서 Codex가 Docker를 돌리지 못했으면 Claude가 리뷰할 때 돌리고 결과를 PR 댓글로 남긴다.
   - 사람은 주차 끝 통합 시연(시연 흐름 1~2개)과 화면이 있는 PR만 직접 본다. 머지 후 사람의 환경에서 할 일(DB 볼륨 초기화 등)이 있으면 PR 본문에 따로 적는다.
 - 리뷰 흐름
