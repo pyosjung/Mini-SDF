@@ -9,8 +9,8 @@
 | 담당 | 하는 일 |
 |---|---|
 | 나 | 기획·설계 최종 결정, PR 머지, Docker 작동 테스트, 계정·토큰 관리, Codex에 작업 시작시키기 |
-| Claude Code | 설계 정리(spec·decisions), 복잡한 구현, Codex PR 리뷰, 기록(ai-log·세션 요약) |
-| Codex | 단순 구현, Claude PR 리뷰 |
+| Claude Code | 설계 정리(spec·decisions), 고위험 구현, Codex PR 리뷰, 기록(ai-log·세션 요약) |
+| Codex | 저위험 구현, Claude PR 리뷰 |
 
 ## 내가 관여해야 하는 때
 
@@ -18,8 +18,8 @@
 |---|---|---|
 | AI가 선택지를 물어볼 때 | 고른다. 모르면 "추천과 이유"를 물어본다 | 결정은 `docs/decisions.md`에 기록됨 |
 | `decisions.md`에 '검토 중'·'제안'이 생겼을 때 | 근거를 확인하고 확정할지 정한다 | 내가 정한 것만 '확정'이 된다 |
-| 작업을 단순/복잡으로 나눌 때 | AI 판정(`[단순]`/`[복잡]`)이 이상하면 바꾼다 | `AGENTS.md` 체크리스트 |
-| Codex에 단순 작업을 맡길 때 | 작업 메모 PR을 머지하고 "Codex에 넘겨 줘"라고 한다 (Claude가 codex-plugin-cc로 위임). 직접 하려면 Codex 웹에서 메모 경로를 넘긴다 | `AGENTS.md` 협업 > Codex 위임 |
+| 작업의 위험도를 나눌 때 | AI 판정(`[고위험 번호]`/`[저위험]`)이 이상하면 바꾼다. 고위험 PR은 머지 전에 더 꼼꼼히 본다 | `AGENTS.md` 체크리스트 |
+| Codex에 저위험 작업을 맡길 때 | 작업 메모 PR을 머지하고 "Codex에 넘겨 줘"라고 한다 (Claude가 codex-plugin-cc로 위임). 직접 하려면 Codex 웹에서 메모 경로를 넘긴다 | `AGENTS.md` 협업 > Codex 위임 |
 | Codex 설계 점검 결과가 나왔을 때 | `docs/reviews/`에서 "사람 결정 필요" 항목을 보고 정한다. 점검을 원하면 언제든 "설계 점검해 줘" | `AGENTS.md` 협업 > 설계 검증 |
 | Claude가 "머지 가능"이라고 알릴 때 | 아래 "머지 전 체크리스트"를 하고 머지한다 | 머지는 나만 한다 |
 | PR 본문에 "작동 테스트(사람)"가 있을 때 | 적힌 명령을 직접 실행하고 결과가 맞는지 본다 | 예: `docs/study/docker-test.md` |
