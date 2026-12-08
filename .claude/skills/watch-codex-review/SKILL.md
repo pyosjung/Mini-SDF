@@ -36,7 +36,7 @@ echo "HEAD=$HEAD $st"; gh pr checks $PR
 ## 3. 끝났을 때
 - `has_any_findings: false`, CI 모두 pass → 사람에게 **"PR #n 머지하셔도 됩니다"**와 근거(리뷰한 커밋, 지적 없음, CI 결과), 머지 방식("Create a merge commit"), 머지 후 할 일을 알린다.
 - 지적이 있으면 인라인 댓글을 읽는다:
-  `gh api "repos/{owner}/{repo}/pulls/$PR/comments" --jq '.[] | select(.commit_id=="'$HEAD'") | {path, line, body}'`
+  `gh api --paginate "repos/{owner}/{repo}/pulls/$PR/comments" --jq '.[] | select(.commit_id=="'$HEAD'") | {path, line, body}'`
   → 같은 브랜치에서 고침 → pytest·ruff → push → PR 본문 커밋 표·"Codex 리뷰 조치" 갱신 → `@codex review` → 1번부터 다시.
 - CI가 아직 pending이면 `gh pr checks $PR --watch`로 마저 기다린 뒤 알린다.
 - 1시간이 지나도 완료되지 않으면 그 사실을 사람에게 알리고 `@codex review`를 한 번 더 단다.
