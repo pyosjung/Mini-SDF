@@ -54,6 +54,12 @@ AI(Claude Code, Codex)와 함께 작업하며 생긴 판단과 수정 기록. �
 | 2026-12-09 | Claude Code | Codex 리뷰 감시 skill (Codex 리뷰로 발견, PR #34) | 페이지네이션을 요약 댓글 조회에만 넣고 인라인 지적 조회에는 빠뜨림 (같은 고침을 한 곳에만 함) | 인라인 조회에도 `--paginate` (308ce62). 리뷰 왕복을 줄이려고 "올리기 전 자체 점검" 단계를 skill에 추가 (147417b, 사람 요청) |
 | 2026-12-09 | Claude Code | PR #35 머지 확인 (자체 확인으로 발견) | 사람이 "머지했다"고 했으나 PR #35는 OPEN이었음 (PR #29와 같은 일) | 세션 정리 시작 때 `gh pr view`로 확인하고 사람에게 다시 머지를 요청 |
 | 2026-12-09 | 사람 | 세션 정리 PR 머지 (자체 확인으로 발견) | 머지된 PR #32 페이지에서 Revert를 눌러 되돌리기 PR #37이 생김. 머지했으면 12-08 세션 요약 2개·ai-log 7행이 지워질 뻔함 | main은 변화 없음을 확인하고, 사람 요청으로 #37을 머지하지 않고 닫고 브랜치 삭제 |
+| 2026-12-10 | Claude Code | MES 설계 (Codex 리뷰로 발견, [PR #44](https://github.com/pyosjung/Mini-SDF/pull/44)) | 재시작한 시뮬레이터가 이전 기동 때 받은 dispatch 목록을 다시 투입해 같은 차를 두 번 만들 수 있었음 | 새 기동은 자기 boot_id가 담긴 dispatch로만 투입, MES는 `line_state`에 boot_id를 기억하고 `production_unit`으로 투입 여부 확인 (44922ea) |
+| 2026-12-10 | Claude Code | MES 설계 (Codex 리뷰로 발견, PR #44) | gateway 재연결 때 DOWN 상태가 다시 오면 비가동 구간을 닫고 새로 열어 하나의 정지가 둘로 쪼개짐. OEE 계산에 SIM_SPEED(배속)를 빠뜨림 | 열린 DOWN 구간은 유지, 이상 사이클 타임을 배속으로 나눠 환산 (44922ea) |
+| 2026-12-10 | Claude Code | MES 설계 (Codex 리뷰로 발견, PR #44) | 취소된 작업지시가 늦게 온 launch·unit 이벤트로 다시 진행 중이 될 수 있었음 | CANCELLED·DONE은 끝 상태, 늦은 이벤트는 차 상태만 갱신 (0be4f11) |
+| 2026-12-10 | Claude Code | MES 설계 (Codex 리뷰로 발견, PR #44) | launch 이벤트를 놓친 작업지시가 RELEASED에 머묾. unit만 받고 끝난 경우 dispatch를 다시 보내지 않아 투입 목록이 갱신되지 않음 | unit 수신으로도 진행·완료 (6732c54), QUEUED 목록이 바뀐 처리마다 커밋 후 dispatch 재발행 (596eb6b) |
+| 2026-12-10 | Claude Code | 웜 재시작 논의 (사람 지적으로 발견) | "시뮬레이터가 상태를 저장하면 생산 기록의 원본이 둘로 나뉜다"고 설명함. 실제 PLC는 보존(retentive) 메모리로 정지 전 상태를 이어 가므로 틀린 설명 | 정정하고 웜 재시작(상태 보존, 같은 boot_id)과 콜드 스타트(새 boot_id, MES 재동기화)를 모두 시뮬하기로 함 (D-26, PR #45) |
+| 2026-12-10 | Claude Code | MES 설계 (자체 확인으로 발견) | spec §5 모듈 상태표를 §7로 옮기려 해, README·AGENTS.md의 §5 링크가 깨질 뻔함 | §5는 그대로 두고 MES를 §6에 추가 |
 
 ## 작성 요령
 - 프롬프트 원문보다 **무엇을 요청했고, 어디가 틀렸고, 어떻게 확인했는지**를 쓴다.
