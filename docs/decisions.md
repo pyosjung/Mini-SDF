@@ -14,338 +14,338 @@ AI가 대화를 바탕으로 쓰고 사람이 검토한다. 결정은 사람이 
 
 ## 결정 목록
 
-### D-1 메시징은 MQTT (2026-12-08) — 확정
-- 상황: 설비 8대가 1초마다 보내는 계측값을 수집기에 넘길 통로가 필요했다. 3주차에는 PHM·대시보드도 같은 데이터를 받아야 한다.
-- 결정: MQTT 발행/구독. 설비(발행)와 사용처(구독)가 브로커만 알고 서로를 모르게 한다.
+### D-1 messaging은 MQTT (2026-12-08) — 확정
+- 상황: 설비 8대가 1초마다 보내는 계측값을 수집기에 넘길 통로가 필요했다. 3주차에는 PHM·dashboard도 같은 data를 받아야 한다.
+- 결정: MQTT 발행/구독. 설비(발행)와 사용처(구독)가 broker만 알고 서로를 모르게 한다.
 - 이유
-  - 받는 쪽(ingest, phm, dashboard)을 늘려도 보내는 쪽 코드를 바꾸지 않는다.
-  - 발행 주체가 시뮬레이터에서 OPC UA gateway로 바뀌어도 ingest는 토픽만 같으면 그대로다.
+  - 받는 쪽(ingest, phm, dashboard)을 늘려도 보내는 쪽 code를 바꾸지 않는다.
+  - 발행 주체가 simulator에서 OPC UA gateway로 바뀌어도 ingest는 topic만 같으면 그대로다.
   - 한쪽을 재시작해도 다른 쪽이 멈추지 않는다.
-  - 헤더가 작고 연결을 한 번만 맺어 현장 기기에 맞고, 스마트팩토리 설비 데이터 허브의 업계 표준 패턴이다.
+  - header가 작고 연결을 한 번만 맺어 현장 기기에 맞고, smart factory 설비 data hub의 업계 표준 pattern이다.
     (우리 규모에서 성능 차이가 크게 드러나지는 않는다. 현장 구조를 따르기 위한 선택이다.)
 - 검토한 대안
   - Kafka: 보관·재생이 강하지만 현장 기기용이 아니고 운영이 무겁다 → D-8
   - HTTP 직접 전송: 단순하지만 설비가 수집기 주소를 알아야 하고, 여러 곳에 동시에 보내기 어렵다.
-- 감수한 점: 브로커가 단일 장애점이다(→ D-6). 받는 쪽이 처리했는지 보내는 쪽은 모른다. 데이터를 쌓아 두지 않아 재생이 안 된다(→ D-7).
-- 확인 방법: `mosquitto_sub -t 'factory/#' -v`로 흐름 확인, ingest를 재시작해도 시뮬레이터가 영향 없는지 확인 (Docker 통합 검증 때).
+- 감수한 점: broker가 단일 장애점이다(→ D-6). 받는 쪽이 처리했는지 보내는 쪽은 모른다. data를 쌓아 두지 않아 재생이 안 된다(→ D-7).
+- 확인 방법: `mosquitto_sub -t 'factory/#' -v`로 흐름 확인, ingest를 재시작해도 simulator가 영향 없는지 확인 (Docker 통합 검증 때).
 
 ### D-2 DB는 PostgreSQL + TimescaleDB (2026-12-08) — 확정
-- 상황: 시계열(센서 값)과 기준정보·MES 데이터(설비, 작업지시, 실적)를 함께 저장해야 했다.
+- 상황: 시계열(sensor 값)과 기준정보·MES data(설비, 작업지시, 실적)를 함께 저장해야 했다.
 - 결정: PostgreSQL에 TimescaleDB 확장. 시계열은 hypertable로 둔다.
 - 이유: 한 DB에서 SQL JOIN으로 "작업지시가 돌던 시간대의 진동 평균" 같은 질의가 가능하다. 4주차 자연어 질의(brain)는 SQL 하나만 만들면 되고, Spring(JPA)과도 잘 맞는다.
 - 검토한 대안
   - InfluxDB: 시계열 전용으로 빠르지만 MES용 DB가 하나 더 필요하고 질의 언어가 다르다.
-  - 일반 PostgreSQL: 데이터가 쌓이면 시간 범위 조회가 느려진다.
+  - 일반 PostgreSQL: data가 쌓이면 시간 범위 조회가 느려진다.
 - 확인 방법: `time_bucket('1 minute', ts)` 분당 집계 질의 확인.
 
-### D-3 진동 알람 기준 7.1 / 11.2 mm/s (2026-12-08) — 검토 중 (D-24로 대체 예정)
-- 2026-12-10: 로봇에는 ISO 기준을 쓰지 않고 회전 기계 설비를 추가하기로 했다 (D-24). 그 작업(3주차 PHM 설계) 때 이 값을 바꾼다.
-- 상황: Rule 알람(WARN/CRITICAL)의 진동 기준이 필요했다.
+### D-3 진동 alarm 기준 7.1 / 11.2 mm/s (2026-12-08) — 검토 중 (D-24로 대체 예정)
+- 2026-12-10: robot에는 ISO 기준을 쓰지 않고 회전 기계 설비를 추가하기로 했다 (D-24). 그 작업(3주차 PHM 설계) 때 이 값을 바꾼다.
+- 상황: Rule alarm(WARN/CRITICAL)의 진동 기준이 필요했다.
 - 현재 값: WARN > 7.1, CRITICAL > 11.2 (`ingest/ingest/rules.py`), ISO 10816 Zone C/D라고 표기함. AI가 고른 값이다.
 - 문제: ISO 10816-1은 기계 등급마다 경계값이 다르다. AI의 기억으로는 Class III가 C 4.5 / D 11.2, Class IV가 C 7.1 / D 18이다.
   그렇다면 현재 값은 서로 다른 등급의 값을 섞은 것일 수 있다. 표준 원문은 확인하지 않았다.
-- 할 일: 표준 표를 확인해 가상 설비를 어느 등급으로 볼지 정하고, 값을 바꾸면 spec.md → rules.py → 시뮬레이터 순으로 고친 뒤 `docs/ai-log.md`에 기록한다.
+- 할 일: 표준 표를 확인해 가상 설비를 어느 등급으로 볼지 정하고, 값을 바꾸면 spec.md → rules.py → simulator 순으로 고친 뒤 `docs/ai-log.md`에 기록한다.
 - 같이 정할 것: 온도 기준 70°C도 근거가 적혀 있지 않다.
 
 ### D-4 MES API는 Java 21 + Spring Boot 3 (2026-12-08) — 확정
-- 상황: 다른 모듈은 Python인데 MES만 언어를 달리할지 정해야 했다.
+- 상황: 다른 module은 Python인데 MES만 언어를 달리할지 정해야 했다.
 - 결정: Java 21 + Spring Boot 3 (Gradle).
-- 이유: 국내 MES·SI 채용 공고에서 가장 많이 요구하는 스택이다. MES는 트랜잭션·상태·권한이 중요한 업무 시스템이라 Spring 생태계(JPA, Validation, Security)가 맞다.
+- 이유: 국내 MES·SI 채용 공고에서 가장 많이 요구하는 stack이다. MES는 transaction·상태·권한이 중요한 업무 system이라 Spring 생태계(JPA, Validation, Security)가 맞다.
 - 검토한 대안: FastAPI(Python) — 언어가 통일되고 빠르지만 MES 직무 공고와 덜 맞는다.
-- 감수한 점: 빌드 도구가 두 개(pip, Gradle)가 되고 컨테이너 이미지도 늘어난다.
+- 감수한 점: build 도구가 두 개(pip, Gradle)가 되고 container image도 늘어난다.
 
-### D-5 OPC UA + UNS 토픽을 MVP에 포함 (2026-12-08) — 확정
-- 상황: 처음 계획은 시뮬레이터가 MQTT로 바로 발행하는 구조였다.
-- 결정: 설비(OPC UA 서버) → gateway(OPC UA 클라이언트) → MQTT. 토픽은 ISA-95 계층 UNS(`msdf/plant1/{area}/line1/{equipment}/...`)로 바꾼다.
-- 이유: 실제 설비(PLC)는 MQTT보다 OPC UA·Modbus로 통신한다. 설비 연동 공고의 필수 키워드다. PLC는 동시 접속 수가 적으므로 gateway 하나만 설비에 붙고, 나머지는 MQTT로 받는다.
+### D-5 OPC UA + UNS topic을 MVP에 포함 (2026-12-08) — 확정
+- 상황: 처음 계획은 simulator가 MQTT로 바로 발행하는 구조였다.
+- 결정: 설비(OPC UA server) → gateway(OPC UA client) → MQTT. topic은 ISA-95 계층 UNS(`msdf/plant1/{area}/line1/{equipment}/...`)로 바꾼다.
+- 이유: 실제 설비(PLC)는 MQTT보다 OPC UA·Modbus로 통신한다. 설비 연동 공고의 필수 keyword다. PLC는 동시 접속 수가 적으므로 gateway 하나만 설비에 붙고, 나머지는 MQTT로 받는다.
 - 검토한 대안
-  - 확장 트랙으로 미루기: MVP는 빨라지지만 설비연동 직무 어필이 약해진다.
-  - Modbus TCP: 단순하지만 데이터 모델이 없다 → 확장 트랙
-- 확인 방법: UaExpert로 설비 노드 탐색, UNS 토픽으로 데이터 수신 확인 (1주차 남은 작업).
+  - 확장 track으로 미루기: MVP는 빨라지지만 설비연동 직무 어필이 약해진다.
+  - Modbus TCP: 단순하지만 data model이 없다 → 확장 track
+- 확인 방법: UaExpert로 설비 node 탐색, UNS topic으로 data 수신 확인 (1주차 남은 작업).
 
-### D-6 브로커는 Mosquitto 유지, 표준 MQTT 기능만 사용 (2026-12-08) — 확정
-- 상황: Mosquitto는 클러스터를 지원하지 않아 브로커가 단일 장애점이다. 처음부터 EMQX·HiveMQ를 쓸지 검토했다.
-- 결정: MVP는 Mosquitto 1대로 둔다. 특정 브로커 전용 기능은 쓰지 않는다. 이중화는 확장 트랙(브로커 클러스터)으로 둔다.
-- 이유: MQTT는 표준 프로토콜이라 클라이언트(paho) 코드는 그대로 두고 compose 이미지·설정만 바꾸면 교체된다.
-  확장성은 처음부터 큰 제품을 쓰는 것보다 바꾸기 쉬운 구조로 확보한다. 설비 8대에는 클러스터 브로커가 과하다(메모리 수 MB vs 수백 MB).
-- 검토한 대안: EMQX / HiveMQ 처음부터 도입 — 무겁다. HiveMQ 무료판(CE)은 클러스터를 지원하지 않고, EMQX는 버전별 라이선스 조건을 확인해야 한다.
-- 감수한 점: MVP에서는 브로커가 죽으면 수집 전체가 멈춘다.
+### D-6 broker는 Mosquitto 유지, 표준 MQTT 기능만 사용 (2026-12-08) — 확정
+- 상황: Mosquitto는 cluster를 지원하지 않아 broker가 단일 장애점이다. 처음부터 EMQX·HiveMQ를 쓸지 검토했다.
+- 결정: MVP는 Mosquitto 1대로 둔다. 특정 broker 전용 기능은 쓰지 않는다. 이중화는 확장 track(broker cluster)으로 둔다.
+- 이유: MQTT는 표준 protocol이라 client(paho) code는 그대로 두고 compose image·설정만 바꾸면 교체된다.
+  확장성은 처음부터 큰 제품을 쓰는 것보다 바꾸기 쉬운 구조로 확보한다. 설비 8대에는 cluster broker가 과하다(memory 수 MB vs 수백 MB).
+- 검토한 대안: EMQX / HiveMQ 처음부터 도입 — 무겁다. HiveMQ 무료판(CE)은 cluster를 지원하지 않고, EMQX는 version별 license 조건을 확인해야 한다.
+- 감수한 점: MVP에서는 broker가 죽으면 수집 전체가 멈춘다.
 
-### D-7 ingest 데이터 보호는 spool 파일 (2026-12-08) — 확정
-- 상황: ingest가 DB 저장에 실패하면 묶음을 버렸고(QoS 0), 메모리 버퍼만으로는 ingest가 죽을 때 데이터가 사라진다.
-- 결정: 방법 A. DB 저장 실패분을 디스크의 JSON Lines spool 파일로 보관하고, 복구 후 오래된 순서로 다시 저장한다.
-  telemetry `(equipment_code, ts)`, alarm `(equipment_code, rule, ts)` 고유 인덱스 + `ON CONFLICT DO NOTHING`으로 재저장 중복을 막는다.
-- 세부 (구현하며 정한 것): 다시 넣어도 실패하는 잘못된 데이터 묶음은 `.failed`로 격리해 뒤를 막지 않는다. DB가 끊겨도 루프를 멈추지 않고 spool로 보낸다.
-  spool에서 다시 저장한 알람은 MQTT로 발행하지 않는다.
+### D-7 ingest data 보호는 spool file (2026-12-08) — 확정
+- 상황: ingest가 DB 저장에 실패하면 묶음을 버렸고(QoS 0), memory buffer만으로는 ingest가 죽을 때 data가 사라진다.
+- 결정: 방법 A. DB 저장 실패분을 disk의 JSON Lines spool file로 보관하고, 복구 후 오래된 순서로 다시 저장한다.
+  telemetry `(equipment_code, ts)`, alarm `(equipment_code, rule, ts)` 고유 index + `ON CONFLICT DO NOTHING`으로 재저장 중복을 막는다.
+- 세부 (구현하며 정한 것): 다시 넣어도 실패하는 잘못된 data 묶음은 `.failed`로 격리해 뒤를 막지 않는다. DB가 끊겨도 loop를 멈추지 않고 spool로 보낸다.
+  spool에서 다시 저장한 alarm은 MQTT로 발행하지 않는다.
 - 검토한 대안
-  - 방법 B: QoS 1 + persistent session + manual ack. 수신 큐까지 보호되지만 시뮬레이터·Mosquitto 설정까지 바뀐다 → 확장 트랙(무손실 수집)
-  - 메모리 버퍼만: ingest가 죽으면 사라진다.
-- 감수한 점: ingest가 죽으면 수신 큐에 있던 최대 1초분은 사라진다. ingest가 꺼져 있는 동안 발행된 메시지도 persistent session이 없어 받지 못한다. 스키마가 바뀌어 로컬 DB 볼륨을 한 번 초기화해야 한다.
-- 확인 방법: 단위 테스트(spool·delivery). Docker에서 DB 중지 → ingest 강제 종료 → 재기동 후 빈 시간대가 없는지 확인 — PR #1 작동 테스트 단계 3~5에서 확인함 (`docs/study/docker-test.md`).
+  - 방법 B: QoS 1 + persistent session + manual ack. 수신 queue까지 보호되지만 simulator·Mosquitto 설정까지 바뀐다 → 확장 track(무손실 수집)
+  - memory buffer만: ingest가 죽으면 사라진다.
+- 감수한 점: ingest가 죽으면 수신 queue에 있던 최대 1초분은 사라진다. ingest가 꺼져 있는 동안 발행된 message도 persistent session이 없어 받지 못한다. schema가 바뀌어 local DB volume을 한 번 초기화해야 한다.
+- 확인 방법: 단위 test(spool·delivery). Docker에서 DB 중지 → ingest 강제 종료 → 재기동 후 빈 시간대가 없는지 확인 — PR #1 작동 test 단계 3~5에서 확인함 (`docs/study/docker-test.md`).
 
 ### D-8 Kafka는 MVP에 넣지 않음 (2026-12-08) — 확정
 - 상황: 재생이 되는 Kafka를 처음부터 쓰면 D-1의 약점이 없어지지 않나 검토했다.
-- 결정: MVP에는 넣지 않는다. 필요해지면 MQTT 뒤에 브리지로 붙인다(전사 데이터 스트림).
-- 이유: 둘 다 브로커 방식이지만 역할이 다르다. 구간별로 OPC UA(설비↔gateway, 현장 통신) → MQTT/UNS(공장 안 허브) → Kafka(공장→본사, 보관·재생·대량 분석)를 맡는 것이 업계 구조다.
-  Kafka는 현장 기기가 직접 붙기 어렵고, 계층형 토픽 와일드카드(UNS)에 약하고, 운영이 무겁다. 우리 규모에서는 DB가 기록 역할을 한다.
-- 확장: 데이터/AI 트랙의 Kafka 스트리밍
+- 결정: MVP에는 넣지 않는다. 필요해지면 MQTT 뒤에 bridge로 붙인다(전사 data stream).
+- 이유: 둘 다 broker 방식이지만 역할이 다르다. 구간별로 OPC UA(설비↔gateway, 현장 통신) → MQTT/UNS(공장 안 hub) → Kafka(공장→본사, 보관·재생·대량 분석)를 맡는 것이 업계 구조다.
+  Kafka는 현장 기기가 직접 붙기 어렵고, 계층형 topic wildcard(UNS)에 약하고, 운영이 무겁다. 우리 규모에서는 DB가 기록 역할을 한다.
+- 확장: data/AI track의 Kafka streaming
 
-### D-9 메시지 순번(seq)과 Last Will로 유실·끊김 감지 (2026-12-08) — 확정
-- 상황: 메시지가 빠져도, 설비 연결이 끊겨도 알 방법이 없었다.
-- 결정: telemetry에 설비별 `seq`를 넣고 ingest가 누락 구간을 경고 로그로 남긴다. simulator·ingest는 `factory/connection/{client_id}`에 online/offline을 retain으로 남기고, 비정상 종료 시 브로커가 LWT로 offline을 발행한다.
-- 세부: seq 누락은 DB 컬럼 없이 로그로만 남긴다. seq가 작아지면 재시작으로 보고 기준을 다시 잡는다.
-- 검토한 대안: seq를 DB 컬럼으로 저장 — 유실 통계를 질의할 수 있지만 지금은 로그로 충분하다고 봤다.
-- 확인 방법: 단위 테스트. Docker에서 시뮬레이터를 강제 종료하면 offline이 오는지 확인 — PR #1 작동 테스트 단계 6(LWT)·7(재시작 시 seq 기준 재설정)에서 확인함 (`docs/study/docker-test.md`).
+### D-9 message 순번(seq)과 Last Will로 유실·끊김 감지 (2026-12-08) — 확정
+- 상황: message가 빠져도, 설비 연결이 끊겨도 알 방법이 없었다.
+- 결정: telemetry에 설비별 `seq`를 넣고 ingest가 누락 구간을 경고 log로 남긴다. simulator·ingest는 `factory/connection/{client_id}`에 online/offline을 retain으로 남기고, 비정상 종료 시 broker가 LWT로 offline을 발행한다.
+- 세부: seq 누락은 DB column 없이 log로만 남긴다. seq가 작아지면 재시작으로 보고 기준을 다시 잡는다.
+- 검토한 대안: seq를 DB column으로 저장 — 유실 통계를 질의할 수 있지만 지금은 log로 충분하다고 봤다.
+- 확인 방법: 단위 test. Docker에서 simulator를 강제 종료하면 offline이 오는지 확인 — PR #1 작동 test 단계 6(LWT)·7(재시작 시 seq 기준 재설정)에서 확인함 (`docs/study/docker-test.md`).
 
-### D-10 시스템 모니터링 프로그램은 보류 (2026-12-08) — 확정
-- 상황: 시스템 문제를 쉽게 파악하는 프로그램을 따로 만들지 검토했다.
+### D-10 system monitoring program은 보류 (2026-12-08) — 확정
+- 상황: system 문제를 쉽게 파악하는 program을 따로 만들지 검토했다.
 - 결정: 지금 계획에는 넣지 않는다.
-- 참고(AI 제안): 만든다면 처음부터 짓기보다 Prometheus/Grafana·Loki 같은 표준 도구를 쓰고, 도메인 점검(설비별 마지막 수신 시각, seq 누락, 연결 상태, spool 크기)만 대시보드 "시스템 상태" 탭으로 얹는 방식.
+- 참고(AI 제안): 만든다면 처음부터 짓기보다 Prometheus/Grafana·Loki 같은 표준 도구를 쓰고, domain 점검(설비별 마지막 수신 시각, seq 누락, 연결 상태, spool 크기)만 dashboard "system 상태" tab으로 얹는 방식.
 
 ### D-11 AI 역할 분담: Claude는 설계·복잡 구현, Codex는 단순 구현·검증 (2026-12-08) — 확정
-- 상황: AGENTS.md에는 Claude Code·Codex 공통 규칙과 교차 리뷰만 있고, 누가 무엇을 맡는지는 없었다. 지금까지는 모든 작업을 Claude가 했다.
+- 상황: AGENTS.md에는 Claude Code·Codex 공통 규칙과 교차 review만 있고, 누가 무엇을 맡는지는 없었다. 지금까지는 모든 작업을 Claude가 했다.
 - 결정 (사용자 제안 + AI 보완)
-  - 사람: 기획·설계 최종 결정, PR 머지(커밋 메시지 확인), 작동 테스트
-  - Claude Code: 사람과 기획·설계, 복잡한 구현, Codex PR 리뷰, 기록(ADR·ai-log·세션 요약)
-  - Codex: 단순 구현, Claude PR 리뷰
-  - 보완 4가지 (AI 제안, 사용자 승인): ① 구현한 AI가 아닌 다른 AI가 리뷰한다(자기 검증 금지) ② 단순/복잡 기준을 정하고 애매하면 복잡으로 본다
-    ③ Codex는 설계 대화를 모르므로 결정은 문서와 작업 메모로 넘긴다 ④ 리뷰어는 댓글만 남기고 수정은 구현한 쪽이 한다
-- 이유: 설계 맥락을 가진 쪽이 복잡한 구현까지 해서 의도가 빠지지 않게 하고, 검증은 다른 회사 모델이 해서 같은 모델의 사각지대를 줄인다. 단순 작업을 Codex에 넘겨 비용을 아낀다.
+  - 사람: 기획·설계 최종 결정, PR merge(commit message 확인), 작동 test
+  - Claude Code: 사람과 기획·설계, 복잡한 구현, Codex PR review, 기록(ADR·ai-log·session 요약)
+  - Codex: 단순 구현, Claude PR review
+  - 보완 4가지 (AI 제안, 사용자 승인): ① 구현한 AI가 아닌 다른 AI가 review한다(자기 검증 금지) ② 단순/복잡 기준을 정하고 애매하면 복잡으로 본다
+    ③ Codex는 설계 대화를 모르므로 결정은 문서와 작업 memo로 넘긴다 ④ reviewer는 댓글만 남기고 수정은 구현한 쪽이 한다
+- 이유: 설계 맥락을 가진 쪽이 복잡한 구현까지 해서 의도가 빠지지 않게 하고, 검증은 다른 회사 model이 해서 같은 model의 사각지대를 줄인다. 단순 작업을 Codex에 넘겨 비용을 아낀다.
 - 검토한 대안 (AI 조사·제안)
-  - 모듈별 분담(Claude: Python, Codex: Java·React): 충돌은 적지만 난이도와 무관하게 나뉘고, 설계 맥락이 Codex 모듈에 안 넘어간다.
-  - 구현/리뷰 고정(한쪽은 구현만, 다른 쪽은 리뷰만): 단순하지만 비용 분산이 안 된다.
-  - 계획→비판 단계 상시 추가: 검증은 탄탄하지만 토큰·시간이 더 든다 → 큰 설계에서만 필요 시 사용
-- 감수한 점: 설계가 Claude 한쪽에 몰린다. 새 모듈처럼 큰 설계는 필요하면 Codex에 계획 비판을 요청한다.
-- 근거: 개발자 사례 조사(구현→교차 리뷰, 난이도별 분배가 흔한 패턴, AGENTS.md를 공통 규칙으로 두고 공통 계약 파일로 어긋남 방지). 대부분 개인 블로그 사례라 통계는 아니다.
+  - module별 분담(Claude: Python, Codex: Java·React): 충돌은 적지만 난이도와 무관하게 나뉘고, 설계 맥락이 Codex module에 안 넘어간다.
+  - 구현/review 고정(한쪽은 구현만, 다른 쪽은 review만): 단순하지만 비용 분산이 안 된다.
+  - 계획→비판 단계 상시 추가: 검증은 탄탄하지만 token·시간이 더 든다 → 큰 설계에서만 필요 시 사용
+- 감수한 점: 설계가 Claude 한쪽에 몰린다. 새 module처럼 큰 설계는 필요하면 Codex에 계획 비판을 요청한다.
+- 근거: 개발자 사례 조사(구현→교차 review, 난이도별 분배가 흔한 pattern, AGENTS.md를 공통 규칙으로 두고 공통 계약 file로 어긋남 방지). 대부분 개인 blog 사례라 통계는 아니다.
 - 확인 방법: 2주차 MES API부터 적용하고, ai-log에 "누가 쓰고 누가 잡았나"를 쌓아 분담이 효과 있는지 본다.
-- 표기 변경 (2026-12-08, 사람 결정): 판정 이름을 `단순/복잡`에서 `저위험/고위험`으로 바꾸고 PR 제목에 체크리스트 번호를 함께 적는다(`[고위험 2,3,4]`). 이유: 판정 기준이 난이도가 아니라 판단 필요·위험 요소(장애·스키마·보안)이고, 번호가 있어야 D-17 설계 PR 필요 여부가 제목에서 보인다. 검토한 대안: 담당자 이름(`[Claude]`/`[Codex]`), `[판단]`/`[정형]`, `[설계]`/`[구현]`.
-- 리뷰 자동화 (2026-12-08 추가): Codex cloud GitHub 코드 리뷰로 PR이 열리면 Codex가 자동 리뷰한다. 지침은 AGENTS.md `## Code Review Rules`. 연결 설정은 사람이 Codex 계정에서 한 번 한다. 단순/복잡 판정은 AGENTS.md 5문항 체크리스트로 한다.
+- 표기 변경 (2026-12-08, 사람 결정): 판정 이름을 `단순/복잡`에서 `저위험/고위험`으로 바꾸고 PR 제목에 checklist 번호를 함께 적는다(`[고위험 2,3,4]`). 이유: 판정 기준이 난이도가 아니라 판단 필요·위험 요소(장애·schema·보안)이고, 번호가 있어야 D-17 설계 PR 필요 여부가 제목에서 보인다. 검토한 대안: 담당자 이름(`[Claude]`/`[Codex]`), `[판단]`/`[정형]`, `[설계]`/`[구현]`.
+- review 자동화 (2026-12-08 추가): Codex cloud GitHub code review로 PR이 열리면 Codex가 자동 review한다. 지침은 AGENTS.md `## Code Review Rules`. 연결 설정은 사람이 Codex 계정에서 한 번 한다. 단순/복잡 판정은 AGENTS.md 5문항 checklist로 한다.
 
-### D-12 brain MVP는 SQL + 용어집(glossary), 그래프 DB는 확장 후보 (2026-12-08) — 확정
-- 상황: brain(자연어 질의)의 지식원으로 LLM 위키, 온톨로지 기반 그래프 DB 중 무엇을 쓸지 검토했다.
-- 결정 (사람): MVP는 자연어 → SQL(TimescaleDB, 읽기 전용) + 용어집. 그래프 DB는 공장 규모가 커져 관계 질의가 필요해지면 쓰는 MVP 이후 확장 후보로 둔다.
+### D-12 brain MVP는 SQL + 용어집(glossary), graph DB는 확장 후보 (2026-12-08) — 확정
+- 상황: brain(자연어 질의)의 지식원으로 LLM wiki, ontology 기반 graph DB 중 무엇을 쓸지 검토했다.
+- 결정 (사람): MVP는 자연어 → SQL(TimescaleDB, 읽기 전용) + 용어집. graph DB는 공장 규모가 커져 관계 질의가 필요해지면 쓰는 MVP 이후 확장 후보로 둔다.
 - 이유 (AI 분석, 사람 동의)
-  - 이 공장은 라인 1개·설비 8대로 관계가 작고 고정돼 있어 SQL JOIN 2~3번이면 된다. 그래프 DB가 강한 곳(깊고 불규칙한 관계 탐색)이 아니다.
+  - 이 공장은 line 1개·설비 8대로 관계가 작고 고정돼 있어 SQL JOIN 2~3번이면 된다. graph DB가 강한 곳(깊고 불규칙한 관계 탐색)이 아니다.
   - brain 질문은 대부분 시계열·집계(OEE, 불량률, 진동 추이)라 어차피 SQL이 주력이다.
-  - D-2의 근거("brain은 SQL 하나만 만들면 된다")를 유지한다. 그래프 DB를 넣으면 DB가 두 개가 되고 질의 경로·가드레일·평가셋도 두 벌이 된다.
-  - 용어집·semantic layer가 text-to-SQL 정확도를 올린다는 근거가 있다 (arXiv 2604.25149, `docs/sessions/2026-12-08-llm-위키-검토.md`).
+  - D-2의 근거("brain은 SQL 하나만 만들면 된다")를 유지한다. graph DB를 넣으면 DB가 두 개가 되고 질의 경로·guardrail·평가 set도 두 벌이 된다.
+  - 용어집·semantic layer가 text-to-SQL 정확도를 올린다는 근거가 있다 (arXiv 2604.25149, `docs/sessions/2026-12-08-llm-wiki-검토.md`).
 - 검토한 대안
-  - 온톨로지 기반 그래프 DB(Neo4j 등): 디지털트윈·지식그래프 직무 어필은 크지만 4주차 1주 안에 두 질의 경로를 만들기 빠듯하다.
-  - 정식 온톨로지(OWL/RDF): 이 규모에 과하다. 대신 ISA-95 계층(UNS 토픽)과 용어집이 가벼운 온톨로지 역할을 한다.
+  - ontology 기반 graph DB(Neo4j 등): digital twin·knowledge graph 직무 어필은 크지만 4주차 1주 안에 두 질의 경로를 만들기 빠듯하다.
+  - 정식 ontology(OWL/RDF): 이 규모에 과하다. 대신 ISA-95 계층(UNS topic)과 용어집이 가벼운 ontology 역할을 한다.
 - 감수한 점: 여러 단계 관계 질의("이 고장이 영향을 준 작업지시와 하위 공정")는 SQL이 길어진다.
-- 확장할 때: 용어집에 적은 개념·관계(라인–설비–센서–알람–작업지시)를 그래프 스키마로 옮긴다.
-- 확인 방법: 4주차 brain 평가셋에서 용어집 없음/있음 정확도 비교.
+- 확장할 때: 용어집에 적은 개념·관계(line–설비–sensor–alarm–작업지시)를 graph schema로 옮긴다.
+- 확인 방법: 4주차 brain 평가 set에서 용어집 없음/있음 정확도 비교.
 
-### D-13 라인 흐름 모델: 차가 버퍼를 거쳐 설비를 차례로 지난다 (2026-12-08) — 확정
-- 상황: 시뮬레이터의 설비 8대가 서로 독립적으로 생산 수를 올렸다. 앞 공정이 고장 나도 뒤 공정과 완성 대수가 계속 늘어나, MES 실적과 고장 시연이 현실과 맞지 않았다 (Codex 설계 점검 #3, `docs/reviews/2026-12-08-design-audit.md`).
-- 결정 (사람): 공정 사이 버퍼가 있는 라인 흐름 모델을 넣는다. 세부(버퍼 용량, `idle_reason`, 불량 처리, 무작위 IDLE 삭제, `SIM_FREE_RUN`)는 AI 제안이며 설계 PR 머지로 확정한다 (spec.md §1).
-- 이유: "설비 고장 → 앞 설비 BLOCKED·뒤 설비 STARVED → 라인 실적 정체 → OEE 하락"이 데이터로 이어져야 대시보드·MES·PHM 시연이 현실적이다. 대기 이유가 생겨 비가동 분석(OEE 가용률·성능)의 근거가 된다.
+### D-13 line 흐름 model: 차가 buffer를 거쳐 설비를 차례로 지난다 (2026-12-08) — 확정
+- 상황: simulator의 설비 8대가 서로 독립적으로 생산 수를 올렸다. 앞 공정이 고장 나도 뒤 공정과 완성 대수가 계속 늘어나, MES 실적과 고장 시연이 현실과 맞지 않았다 (Codex 설계 점검 #3, `docs/reviews/2026-12-08-design-audit.md`).
+- 결정 (사람): 공정 사이 buffer가 있는 line 흐름 model을 넣는다. 세부(buffer 용량, `idle_reason`, 불량 처리, 무작위 IDLE 삭제, `SIM_FREE_RUN`)는 AI 제안이며 설계 PR merge로 확정한다 (spec.md §1).
+- 이유: "설비 고장 → 앞 설비 BLOCKED·뒤 설비 STARVED → line 실적 정체 → OEE 하락"이 data로 이어져야 dashboard·MES·PHM 시연이 현실적이다. 대기 이유가 생겨 비가동 분석(OEE 가용률·성능)의 근거가 된다.
 - 검토한 대안
-  - 설비 독립 유지 + 마지막 설비 카운트로 실적 집계(A): 앞 공정이 멈춰도 완성 대수가 늘어난다 → 사람이 "반드시 해결"로 판단해 버림.
-  - SimPy 같은 이산 사건 시뮬레이션 라이브러리: 정확하지만 지금 tick 구조를 다시 짜야 한다. 확장 트랙(디지털트윈 what-if)에 이미 있다.
-- 감수한 점: 시뮬레이터 재시작 시 라인 안 재공이 사라진다. 병목(PAINT 55초) 때문에 ASSY 설비는 매 사이클 잠깐씩 `STARVED`가 되어 status 메시지가 늘어난다.
-- 확인 방법: `Line` 단위 테스트(고장 시 BLOCKED/STARVED 전파, 버퍼 상한, 불량 이탈, 차 보존: 투입 = 완성 + 불량 + 재공). Docker에서 ASSY-02 고장 → 앞 설비 BLOCKED, ASSY-03 STARVED 확인.
+  - 설비 독립 유지 + 마지막 설비 count로 실적 집계(A): 앞 공정이 멈춰도 완성 대수가 늘어난다 → 사람이 "반드시 해결"로 판단해 버림.
+  - SimPy 같은 이산 사건 simulation library: 정확하지만 지금 tick 구조를 다시 짜야 한다. 확장 track(digital twin what-if)에 이미 있다.
+- 감수한 점: simulator 재시작 시 line 안 재공이 사라진다. 병목(PAINT 55초) 때문에 ASSY 설비는 매 cycle 잠깐씩 `STARVED`가 되어 status message가 늘어난다.
+- 확인 방법: `Line` 단위 test(고장 시 BLOCKED/STARVED 전파, buffer 상한, 불량 이탈, 차 보존: 투입 = 완성 + 불량 + 재공). Docker에서 ASSY-02 고장 → 앞 설비 BLOCKED, ASSY-03 STARVED 확인.
 
-### D-14 작업지시 하달과 대 단위 실적 이벤트 (2026-12-08) — 확정 (하달 형식은 D-21로 대체 예정)
+### D-14 작업지시 하달과 대 단위 실적 event (2026-12-08) — 확정 (하달 형식은 D-21로 대체 예정)
 - 상황: MES 작업지시별 실적의 원천이 없었다 (Codex 설계 점검 #3). 실적 화면에서 진척률·재공·불량 공정을 보여 주려면 차 1대가 어느 작업지시인지 알아야 한다.
-- 결정 (사람): MES가 라인에 작업지시를 내리고(dispatch), 시뮬레이터는 차마다 작업지시를 달고 흐르며 telemetry에 `work_order_id`를 싣는다. 세부(dispatch를 retained 상태로 발행, `unit` 이벤트, `production_unit` 테이블, 라인 단위 `work_order`)는 AI 제안이며 설계 PR 머지로 확정한다 (spec.md §2, §4).
+- 결정 (사람): MES가 line에 작업지시를 내리고(dispatch), simulator는 차마다 작업지시를 달고 흐르며 telemetry에 `work_order_id`를 싣는다. 세부(dispatch를 retained 상태로 발행, `unit` event, `production_unit` table, line 단위 `work_order`)는 AI 제안이며 설계 PR merge로 확정한다 (spec.md §2, §4).
 - 이유
   - 실제 MES가 설비에 작업지시를 내리고 설비가 실적을 올리는 구조다. MES·설비 연동 직무에서 가장 알아보기 쉬운 시연이다.
   - 재공(작업지시별 차가 어느 설비에 있나), 작업지시별 불량 공정 추적이 가능하다.
   - dispatch를 명령이 아니라 대기열 전체 상태(retained)로 보내 중복·재전송·재시작에 안전하다.
-  - 실적은 설비 누적 카운트 차분이 아니라 차 1대당 이벤트 1건으로 센다. 작업지시가 바뀌는 순간에도 정확하고, `unit_id` 고유 인덱스로 중복을 막는다.
+  - 실적은 설비 누적 count 차분이 아니라 차 1대당 event 1건으로 센다. 작업지시가 바뀌는 순간에도 정확하고, `unit_id` 고유 index로 중복을 막는다.
 - 검토한 대안
-  - (A) 마지막 설비 카운트 증가분을 그 시간 진행 중인 작업지시에 귀속: 시뮬레이터 변경이 적지만 작업지시 경계에서 몇 대 오차, 재공·불량 공정 추적 불가.
-  - (B) 실적을 API로 수동 입력: 설비 데이터와 MES가 연결되지 않는다. 수기 보정 API로는 2주차에 둘 수 있다.
-  - dispatch를 명령(release/cancel) 이벤트로 보냄: 재시작 후 대기열을 다시 만들 수 없고 순서·중복 처리가 필요하다.
+  - (A) 마지막 설비 count 증가분을 그 시간 진행 중인 작업지시에 귀속: simulator 변경이 적지만 작업지시 경계에서 몇 대 오차, 재공·불량 공정 추적 불가.
+  - (B) 실적을 API로 수동 입력: 설비 data와 MES가 연결되지 않는다. 수기 보정 API로는 2주차에 둘 수 있다.
+  - dispatch를 명령(release/cancel) event로 보냄: 재시작 후 대기열을 다시 만들 수 없고 순서·중복 처리가 필요하다.
   - 작업지시별 실적을 telemetry `work_order_id`와 `good_total` 차분으로 계산: tick 사이에 작업지시가 바뀌면 나눌 수 없다.
 - 감수한 점
-  - telemetry payload·DB 스키마가 바뀐다 (DB 볼륨 초기화 필요).
-  - ingest가 꺼진 동안의 `unit` 이벤트는 빠진다 (D-7 한계). 설비 카운트 차분으로 빠진 수를 알 수 있다.
-  - 시뮬레이터 재시작 직후 retained `remaining`이 오래됐을 수 있다 → 기동 후 `SIM_DISPATCH_GRACE_S`(5초) 동안 투입을 미루고, 그동안 MES가 `online`을 보고 다시 발행한 최신 dispatch로 대기열을 바꾼다.
-    MES가 그 안에 다시 발행하지 못하면 초과 투입될 수 있다 (Codex 리뷰로 보강, PR #20).
-  - 검토한 대안 (재시작 보정): 투입 수를 재공·완료 시각으로 매번 다시 계산 — MES 집계 지연과 두 시스템의 시계 차이 때문에 경계에서 틀릴 수 있어, 기동 시 한 번만 최신 값으로 맞추는 쪽을 골랐다.
-  - mes-api가 MQTT로 dispatch를 발행해야 한다. Spring에서 쓸 MQTT 라이브러리는 2주차 MES 설계에서 정한다.
-- 확인 방법: CLI로 작업지시 2건 하달 → 순서대로 투입되고 `production_unit`에 작업지시별 GOOD+NG = quantity. 시뮬레이터 재시작 후 남은 수만 다시 투입되는지 확인. 단위 테스트: 기동 대기 중 오래된 dispatch → 최신 dispatch 순서로 받으면 최신 `remaining`만 투입.
+  - telemetry payload·DB schema가 바뀐다 (DB volume 초기화 필요).
+  - ingest가 꺼진 동안의 `unit` event는 빠진다 (D-7 한계). 설비 count 차분으로 빠진 수를 알 수 있다.
+  - simulator 재시작 직후 retained `remaining`이 오래됐을 수 있다 → 기동 후 `SIM_DISPATCH_GRACE_S`(5초) 동안 투입을 미루고, 그동안 MES가 `online`을 보고 다시 발행한 최신 dispatch로 대기열을 바꾼다.
+    MES가 그 안에 다시 발행하지 못하면 초과 투입될 수 있다 (Codex review로 보강, PR #20).
+  - 검토한 대안 (재시작 보정): 투입 수를 재공·완료 시각으로 매번 다시 계산 — MES 집계 지연과 두 system의 시계 차이 때문에 경계에서 틀릴 수 있어, 기동 시 한 번만 최신 값으로 맞추는 쪽을 골랐다.
+  - mes-api가 MQTT로 dispatch를 발행해야 한다. Spring에서 쓸 MQTT library는 2주차 MES 설계에서 정한다.
+- 확인 방법: CLI로 작업지시 2건 하달 → 순서대로 투입되고 `production_unit`에 작업지시별 GOOD+NG = quantity. simulator 재시작 후 남은 수만 다시 투입되는지 확인. 단위 test: 기동 대기 중 오래된 dispatch → 최신 dispatch 순서로 받으면 최신 `remaining`만 투입.
 
-### D-15 UNS 토픽 형식 (2026-12-08) — 확정
-- 상황: D-5에서 UNS를 쓰기로 했지만 형식은 예시(`telemetry|status`)만 있었다. 제어·알람·연결 토픽의 새 주소가 비어 있었다 (Codex 설계 점검 #1).
-- 결정 (사람: UNS 전환을 라인 흐름·작업지시 하달과 묶어 한 번에 설계): `msdf/plant1/{area}/line1/{equipment}/{telemetry|status|unit|cmd|alarm}`, 설비 단위가 아닌 메시지는 `msdf/plant1/mes/...`, `msdf/plant1/sys/...`. 세부(토픽별 발행자·구독자·QoS·retain, 영역 이름 규칙)는 AI 제안이며 설계 PR 머지로 확정한다 (spec.md §2).
+### D-15 UNS topic 형식 (2026-12-08) — 확정
+- 상황: D-5에서 UNS를 쓰기로 했지만 형식은 예시(`telemetry|status`)만 있었다. 제어·alarm·연결 topic의 새 주소가 비어 있었다 (Codex 설계 점검 #1).
+- 결정 (사람: UNS 전환을 line 흐름·작업지시 하달과 묶어 한 번에 설계): `msdf/plant1/{area}/line1/{equipment}/{telemetry|status|unit|cmd|alarm}`, 설비 단위가 아닌 message는 `msdf/plant1/mes/...`, `msdf/plant1/sys/...`. 세부(topic별 발행자·구독자·QoS·retain, 영역 이름 규칙)는 AI 제안이며 설계 PR merge로 확정한다 (spec.md §2).
 - 이유
-  - 설비의 모든 메시지를 설비 경로 아래에 두면 "ASSY-02에 관한 모든 것"을 `msdf/plant1/assy/line1/ASSY-02/#` 하나로 구독할 수 있다 (UNS의 목적).
-  - 라인 흐름·작업지시 하달도 토픽·payload를 바꾸므로, 따로 하면 payload·DB를 두 번 바꾸고 Docker 검증도 두 번 해야 한다.
+  - 설비의 모든 message를 설비 경로 아래에 두면 "ASSY-02에 관한 모든 것"을 `msdf/plant1/assy/line1/ASSY-02/#` 하나로 구독할 수 있다 (UNS의 목적).
+  - line 흐름·작업지시 하달도 topic·payload를 바꾸므로, 따로 하면 payload·DB를 두 번 바꾸고 Docker 검증도 두 번 해야 한다.
   - 영역은 공정과 같다. 자동차 공장은 차체·도장·의장이 실제로 별도 공장 건물(shop)이라 ISA-95의 area에 맞는다.
 - 검토한 대안
-  - 제어·알람을 라인 단위 한 토픽(`.../line1/cmd`, `.../alarms`)에 모으기: 구독이 쉽지만 설비별 구독 원칙이 깨진다.
-  - Sparkplug B 형식: 상태 관리·birth/death 인증서까지 표준화돼 있지만 protobuf 인코딩이라 학습·디버깅 부담이 크다 → 확장 후보.
-- 감수한 점: 토픽이 길어진다. 구 토픽과 새 토픽을 동시에 지원하지 않으므로 simulator·ingest를 함께 배포해야 한다.
-- 확인 방법: `mosquitto_sub -t 'msdf/#' -v`로 7종 토픽 확인, `msdf/plant1/assy/line1/ASSY-02/#` 구독으로 설비 하나의 모든 메시지 확인.
+  - 제어·alarm을 line 단위 한 topic(`.../line1/cmd`, `.../alarms`)에 모으기: 구독이 쉽지만 설비별 구독 원칙이 깨진다.
+  - Sparkplug B 형식: 상태 관리·birth/death 인증서까지 표준화돼 있지만 protobuf encoding이라 학습·debugging 부담이 크다 → 확장 후보.
+- 감수한 점: topic이 길어진다. 구 topic과 새 topic을 동시에 지원하지 않으므로 simulator·ingest를 함께 배포해야 한다.
+- 확인 방법: `mosquitto_sub -t 'msdf/#' -v`로 7종 topic 확인, `msdf/plant1/assy/line1/ASSY-02/#` 구독으로 설비 하나의 모든 message 확인.
 
 ### D-16 CI를 1주차로 당긴다 (2026-12-08) — 확정
-- 상황: CI는 4주차 일정에 있었다. 그때까지 "커밋 전 pytest·ruff 통과"는 규칙일 뿐 강제되지 않고, AI 리뷰와 사람 머지에만 기대게 된다. Codex 구현을 Claude가 가져와 push하는 구조라 자동 검증이 없으면 위험이 더 크다.
-- 결정 (사람, 방법론 평가 대화): PR마다 GitHub Actions로 `pytest`와 `ruff check`를 돌린다. `ingest/tests/test_db.py`는 TimescaleDB service container를 띄워 실제 DB로 돌린다. `./gradlew test`는 mes-api가 생기는 PR에서 추가한다. 통과해야 머지되게 하는 branch protection은 사람이 저장소 설정에서 켠다.
-- 이유: 비용이 낮다(워크플로 파일 1개). 이어지는 UNS 구현 PR부터 자동 검증을 받을 수 있다.
-- 검토한 대안: 4주차 유지 — 그때까지의 PR이 검증 없이 머지된다.
+- 상황: CI는 4주차 일정에 있었다. 그때까지 "commit 전 pytest·ruff 통과"는 규칙일 뿐 강제되지 않고, AI review와 사람 merge에만 기대게 된다. Codex 구현을 Claude가 가져와 push하는 구조라 자동 검증이 없으면 위험이 더 크다.
+- 결정 (사람, 방법론 평가 대화): PR마다 GitHub Actions로 `pytest`와 `ruff check`를 돌린다. `ingest/tests/test_db.py`는 TimescaleDB service container를 띄워 실제 DB로 돌린다. `./gradlew test`는 mes-api가 생기는 PR에서 추가한다. 통과해야 merge되게 하는 branch protection은 사람이 저장소 설정에서 켠다.
+- 이유: 비용이 낮다(workflow file 1개). 이어지는 UNS 구현 PR부터 자동 검증을 받을 수 있다.
+- 검토한 대안: 4주차 유지 — 그때까지의 PR이 검증 없이 merge된다.
 - 감수한 점: PR마다 Actions 실행 시간이 든다 (공개 저장소는 무료).
-- 확인 방법: CI PR에서 일부러 실패하는 커밋 없이 초록 확인, 이후 PR에서 검사 결과가 머지 버튼 위에 표시되는지 확인.
+- 확인 방법: CI PR에서 일부러 실패하는 commit 없이 초록 확인, 이후 PR에서 검사 결과가 merge button 위에 표시되는지 확인.
 
 ### D-17 설계 PR을 먼저 여는 기준을 좁힌다 (2026-12-08) — 확정
-- 상황: [복잡] 작업은 모두 설계 PR → 구현 PR 두 단계였다. 체크리스트 2번(두 모듈 이상)이 남은 작업 대부분에 해당해, 거의 모든 작업이 PR·리뷰를 두 번 거쳤다. 첫날 PR 23개 중 제품 코드 PR은 1개였다.
-- 결정 (사람): 누가 구현하나(Claude/Codex)는 기존 5문항 체크리스트 그대로 정한다. 설계 PR을 먼저 여는 것은 체크리스트 1번(새 결정), 4번(스키마·payload), 5번(보안·가드레일)에 해당할 때만이다. 2번·3번만 해당하면 구현 PR 본문에 '설계' 절(장애·예외 처리 포함)을 쓰고 Codex가 코드와 함께 리뷰한다.
+- 상황: [복잡] 작업은 모두 설계 PR → 구현 PR 두 단계였다. checklist 2번(두 module 이상)이 남은 작업 대부분에 해당해, 거의 모든 작업이 PR·review를 두 번 거쳤다. 첫날 PR 23개 중 제품 code PR은 1개였다.
+- 결정 (사람): 누가 구현하나(Claude/Codex)는 기존 5문항 checklist 그대로 정한다. 설계 PR을 먼저 여는 것은 checklist 1번(새 결정), 4번(schema·payload), 5번(보안·guardrail)에 해당할 때만이다. 2번·3번만 해당하면 구현 PR 본문에 '설계' 절(장애·예외 처리 포함)을 쓰고 Codex가 code와 함께 review한다.
 - 이유: 기록할 결정이 없는 작업까지 설계 PR을 열면 관문만 늘고 제품 진척이 늦어진다. 남은 일정 3주 반.
-- 검토한 대안: 설계 PR 폐지 — 스키마·payload처럼 여러 모듈이 따르는 계약은 구현 전에 합의해야 다시 고치는 비용이 작다.
-- 감수한 점: 장애 처리 설계를 코드와 함께 리뷰하므로 설계가 틀리면 코드까지 다시 고친다. Code Review Rules에 '설계' 절 검토를 넣어 보완한다.
-- 확인 방법: 2주차 끝에 PR 수 대비 기능 PR 비율, 리뷰에서 설계 문제로 되돌린 횟수를 세션 기록에서 본다.
+- 검토한 대안: 설계 PR 폐지 — schema·payload처럼 여러 module이 따르는 계약은 구현 전에 합의해야 다시 고치는 비용이 작다.
+- 감수한 점: 장애 처리 설계를 code와 함께 review하므로 설계가 틀리면 code까지 다시 고친다. Code Review Rules에 '설계' 절 검토를 넣어 보완한다.
+- 확인 방법: 2주차 끝에 PR 수 대비 기능 PR 비율, review에서 설계 문제로 되돌린 횟수를 session 기록에서 본다.
 
-### D-18 테스트·설계 전략: 테스트 피라미드 + 계약 테스트, TDD·BDD는 쓰지 않는다 (2026-12-08) — 확정
+### D-18 test·설계 전략: test pyramid + 계약 test, TDD·BDD는 쓰지 않는다 (2026-12-08) — 확정
 - 상황: 방법론 평가에서 SDD·DDD·TDD·BDD 적용 범위를 검토했다.
 - 결정 (사람: TDD·BDD 미채택, 나머지 조합 / 세부 기준은 AI 제안)
-  - 테스트는 구현과 같은 PR에서 함께 쓴다. 테스트를 먼저 쓰는 순서는 강제하지 않는다.
-  - 테스트 피라미드: 순수 로직은 단위 테스트를 많이, DB·MQTT는 실제 컨테이너로 통합 테스트, E2E는 시연 흐름 1~2개.
-  - 순수 계산 로직은 경계값(임계값 바로 위·아래, 빈 입력, 재시작)을 테스트한다.
-  - spec.md의 수치 기준·동작 기준마다 그것을 확인하는 테스트를 하나 이상 둔다 (요구와 테스트의 연결).
-  - 계약 테스트 (제안): MQTT payload는 JSON Schema, mes-api는 OpenAPI로 형식을 고정하고 테스트에서 검사한다. 도입 시점은 해당 모듈 작업 때 정한다.
-  - DDD는 mes-api에만 가볍게(작업지시 상태 전이 등 업무 규칙을 엔티티에), 용어는 ISA-95와 용어집(D-12)을 따른다.
+  - test는 구현과 같은 PR에서 함께 쓴다. test를 먼저 쓰는 순서는 강제하지 않는다.
+  - test pyramid: 순수 logic은 단위 test를 많이, DB·MQTT는 실제 container로 통합 test, E2E는 시연 흐름 1~2개.
+  - 순수 계산 logic은 경계값(임계값 바로 위·아래, 빈 입력, 재시작)을 test한다.
+  - spec.md의 수치 기준·동작 기준마다 그것을 확인하는 test를 하나 이상 둔다 (요구와 test의 연결).
+  - 계약 test (제안): MQTT payload는 JSON Schema, mes-api는 OpenAPI로 형식을 고정하고 test에서 검사한다. 도입 시점은 해당 module 작업 때 정한다.
+  - DDD는 mes-api에만 가볍게(작업지시 상태 전이 등 업무 규칙을 entity에), 용어는 ISA-95와 용어집(D-12)을 따른다.
 - 이유
-  - TDD가 주는 테스트하기 쉬운 구조는 "계산 로직과 I/O 분리" 규칙과 리뷰 기준으로 이미 강제된다.
-  - AI가 TDD를 하면 개별 테스트 통과에 맞춘 국소적 결정이 쌓이기 쉽고, 실행 반복으로 토큰이 늘어난다.
-  - BDD의 핵심 가치(현업·개발·QA의 공통 문장)는 사람 1명 프로젝트에서 이점이 없고, spec.md가 그 역할을 한다. Gherkin 유지 비용만 남는다.
-  - 모듈 사이를 payload·테이블로만 이어 형식 불일치가 가장 흔한 결함이 된다 → 계약 테스트가 효과가 크다.
-- 검토한 대안 (AI 제안): 전면 TDD, 순수 로직만 TDD, Cucumber·pytest-bdd BDD, Given-When-Then 테스트 이름만 쓰기, 전면 DDD(모든 모듈에 Aggregate·Repository).
-- 감수한 점: 테스트를 나중에 쓰면 이미 짠 코드에 맞춘 쉬운 경우만 확인하기 쉽다 → 경계값·spec 기준 테스트 의무와 리뷰 기준으로 보완한다.
-- 근거 (AI 조사, 수치 미확인 부분 있음): TDD 효과 연구는 엇갈린다 (Nagappan 외 2008: 결함 감소·개발 시간 증가, Fucci 외 2017: 테스트 순서보다 잘게 꾸준히가 중요). "TDD 시 토큰 3~8배"는 출처를 확인하지 못했다.
-- 확인 방법: 리뷰에서 "경계·장애 테스트 부족" 지적 횟수, 모듈 간 형식 불일치 결함 수를 ai-log에서 본다.
+  - TDD가 주는 test하기 쉬운 구조는 "계산 logic과 I/O 분리" 규칙과 review 기준으로 이미 강제된다.
+  - AI가 TDD를 하면 개별 test 통과에 맞춘 국소적 결정이 쌓이기 쉽고, 실행 반복으로 token이 늘어난다.
+  - BDD의 핵심 가치(현업·개발·QA의 공통 문장)는 사람 1명 project에서 이점이 없고, spec.md가 그 역할을 한다. Gherkin 유지 비용만 남는다.
+  - module 사이를 payload·table로만 이어 형식 불일치가 가장 흔한 결함이 된다 → 계약 test가 효과가 크다.
+- 검토한 대안 (AI 제안): 전면 TDD, 순수 logic만 TDD, Cucumber·pytest-bdd BDD, Given-When-Then test 이름만 쓰기, 전면 DDD(모든 module에 Aggregate·Repository).
+- 감수한 점: test를 나중에 쓰면 이미 짠 code에 맞춘 쉬운 경우만 확인하기 쉽다 → 경계값·spec 기준 test 의무와 review 기준으로 보완한다.
+- 근거 (AI 조사, 수치 미확인 부분 있음): TDD 효과 연구는 엇갈린다 (Nagappan 외 2008: 결함 감소·개발 시간 증가, Fucci 외 2017: test 순서보다 잘게 꾸준히가 중요). "TDD 시 token 3~8배"는 출처를 확인하지 못했다.
+- 확인 방법: review에서 "경계·장애 test 부족" 지적 횟수, module 간 형식 불일치 결함 수를 ai-log에서 본다.
 
-### D-19 PR별 Docker 작동 테스트는 구현한 AI가 하고, 사람은 주차 끝 통합 시연과 화면만 본다 (2026-12-08) — 확정
-- 상황: 사람의 역할에 "PR마다 Docker 작동 테스트"가 있었다. 명령을 치고 출력을 기대 결과와 비교하는 일이라 사람이 하면 머지가 사람의 시간에 묶인다(병목). PR #29에서 Claude가 별도 compose 프로젝트로 같은 절차를 돌려 같은 결과(작업지시별 실적, 고장 전파, 알람 토픽)를 확인했다.
+### D-19 PR별 Docker 작동 test는 구현한 AI가 하고, 사람은 주차 끝 통합 시연과 화면만 본다 (2026-12-08) — 확정
+- 상황: 사람의 역할에 "PR마다 Docker 작동 test"가 있었다. 명령을 치고 출력을 기대 결과와 비교하는 일이라 사람이 하면 merge가 사람의 시간에 묶인다(병목). PR #29에서 Claude가 별도 compose project로 같은 절차를 돌려 같은 결과(작업지시별 실적, 고장 전파, alarm topic)를 확인했다.
 - 결정 (사람)
-  - **PR별 Docker 작동 테스트는 구현한 AI가 한다.** 사람의 로컬 데이터를 건드리지 않도록 별도 compose 프로젝트(`-p msdf-prtest`, 끝나면 `down -v`)에서 돌린다. `-p`는 이름만 바꾸고 호스트 포트(1883·9001·5432)는 그대로라 사람의 스택과 충돌하므로, 포트를 열지 않는 override `docker-compose.prtest.yml`을 함께 쓰고 확인은 `exec`로 한다 (PR #30 Codex 리뷰로 보완).
-  - PR 본문에 **'Docker 확인' 절**을 둔다. 기대 결과는 실행하기 **전에** 적고, 실행한 명령과 **실제 출력(핵심 줄)**을 함께 붙인다. 리뷰하는 AI가 기대 결과가 spec 기준을 덮는지 본다.
+  - **PR별 Docker 작동 test는 구현한 AI가 한다.** 사람의 local data를 건드리지 않도록 별도 compose project(`-p msdf-prtest`, 끝나면 `down -v`)에서 돌린다. `-p`는 이름만 바꾸고 host port(1883·9001·5432)는 그대로라 사람의 stack과 충돌하므로, port를 열지 않는 override `docker-compose.prtest.yml`을 함께 쓰고 확인은 `exec`로 한다 (PR #30 Codex review로 보완).
+  - PR 본문에 **'Docker 확인' 절**을 둔다. 기대 결과는 실행하기 **전에** 적고, 실행한 명령과 **실제 출력(핵심 줄)**을 함께 붙인다. review하는 AI가 기대 결과가 spec 기준을 덮는지 본다.
   - 사람이 직접 하는 것은 아래로 좁힌다.
     - 주차 끝 통합 시연 1회: 시연 흐름 1~2개 (D-18의 E2E). roadmap 일정표의 "Docker 통합 검증"이 이것이다.
-    - 화면이 있는 PR(대시보드 등): 눈으로 보고 판단해야 하는 것
-    - 사람의 환경에서 되돌릴 수 없는 조작(DB 볼륨 삭제 등)을 할지 정하는 것
-  - Codex 구현 PR도 같다. Codex가 Docker를 돌릴 수 없으면 Claude가 리뷰할 때 돌리고 결과를 PR 댓글로 남긴다.
-- 이유: 같은 명령을 사람이 한 번 더 치는 것은 새 정보를 주지 않는다. 사람이 더 잘하는 판단(의도한 모습인지, 화면이 읽히는지, 시연할 수 있는지)에 시간을 쓴다. 포트폴리오라서 사람이 직접 띄우고 장애를 재현해 설명할 수 있어야 하는데, 주차 끝 시연이 그 연습이 된다.
+    - 화면이 있는 PR(dashboard 등): 눈으로 보고 판단해야 하는 것
+    - 사람의 환경에서 되돌릴 수 없는 조작(DB volume 삭제 등)을 할지 정하는 것
+  - Codex 구현 PR도 같다. Codex가 Docker를 돌릴 수 없으면 Claude가 review할 때 돌리고 결과를 PR 댓글로 남긴다.
+- 이유: 같은 명령을 사람이 한 번 더 치는 것은 새 정보를 주지 않는다. 사람이 더 잘하는 판단(의도한 모습인지, 화면이 읽히는지, 시연할 수 있는지)에 시간을 쓴다. portfolio라서 사람이 직접 띄우고 장애를 재현해 설명할 수 있어야 하는데, 주차 끝 시연이 그 연습이 된다.
 - 검토한 대안
-  - 사람이 모든 PR 테스트 (기존): 머지가 사람 시간에 묶인다.
-  - 고위험 PR만 사람이 테스트: 남은 작업 대부분이 체크리스트 3번(장애)·4번(스키마·payload)에 걸려 거의 줄지 않는다.
-  - CI에서 compose 통합 테스트 자동화: 효과는 크지만 지금은 시간이 든다. 시연 흐름이 굳은 뒤(3~4주차) 다시 검토한다.
-- 감수한 점: 구현한 AI가 Docker 결과까지 확인하므로 자기 검증이 된다. 기대 결과를 실행 전에 적게 하고, 다른 AI가 리뷰하며, 주차 끝 사람 시연으로 보완한다.
+  - 사람이 모든 PR test (기존): merge가 사람 시간에 묶인다.
+  - 고위험 PR만 사람이 test: 남은 작업 대부분이 checklist 3번(장애)·4번(schema·payload)에 걸려 거의 줄지 않는다.
+  - CI에서 compose 통합 test 자동화: 효과는 크지만 지금은 시간이 든다. 시연 흐름이 굳은 뒤(3~4주차) 다시 검토한다.
+- 감수한 점: 구현한 AI가 Docker 결과까지 확인하므로 자기 검증이 된다. 기대 결과를 실행 전에 적게 하고, 다른 AI가 review하며, 주차 끝 사람 시연으로 보완한다.
 - 확인 방법: 주차 끝 시연에서 PR 단계에서 놓친 결함이 나오면 ai-log에 남기고, 2주차 끝에 이 방식을 유지할지 본다.
 
 ### D-20 OPC UA 주소 공간과 gateway 전달 규칙 (2026-12-08) — 확정
-- 상황: D-5로 설비(OPC UA 서버) → gateway → MQTT 구조를 정했지만 라이브러리·노드 구성·이벤트 전달·재연결 처리가 비어 있었다. simulator가 MQTT를 직접 쓰던 일(telemetry·status·unit 발행, cmd·dispatch 수신, 연결 상태)을 OPC UA 너머로 옮겨야 한다.
-- 결정 (사람, 2026-12-09: 아래 세 가지. 나머지 세부는 AI 제안이며 설계 PR 머지로 확정): spec.md §2 "OPC UA 연결과 gateway"
-  - 사람 결정 ① 실적(unit)은 OPC UA 이벤트가 아니라 handshake 방식(`UnitSeq` + `FetchUnits`)으로 전달한다.
+- 상황: D-5로 설비(OPC UA server) → gateway → MQTT 구조를 정했지만 library·node 구성·event 전달·재연결 처리가 비어 있었다. simulator가 MQTT를 직접 쓰던 일(telemetry·status·unit 발행, cmd·dispatch 수신, 연결 상태)을 OPC UA 너머로 옮겨야 한다.
+- 결정 (사람, 2026-12-09: 아래 세 가지. 나머지 세부는 AI 제안이며 설계 PR merge로 확정): spec.md §2 "OPC UA 연결과 gateway"
+  - 사람 결정 ① 실적(unit)은 OPC UA event가 아니라 handshake 방식(`UnitSeq` + `FetchUnits`)으로 전달한다.
   - 사람 결정 ② 기동 대기 `SIM_DISPATCH_GRACE_S` 기본값을 10초로 한다 (gateway 재연결·MES 재발행이 대기 안에 끝나도록).
-  - 사람 결정 ③ OPC UA 보안(인증서)은 확장 트랙에서 한다. MVP는 익명 + `127.0.0.1:4840`.
-  - 라이브러리 `asyncua` (서버·클라이언트 모두 Python). 보안 없음(익명), 인증서는 확장 트랙.
-  - 주소 공간은 UNS와 같은 ISA-95 모양(`Plant1/{Area}/Line1/{설비}`). 설비마다 telemetry 필드를 변수로 하나씩 두고, 라인 전체에 걸친 것은 `LineController`에 둔다. 서버 상태를 바꾸는 것은 메서드뿐이다.
+  - 사람 결정 ③ OPC UA 보안(인증서)은 확장 track에서 한다. MVP는 익명 + `127.0.0.1:4840`.
+  - library `asyncua` (server·client 모두 Python). 보안 없음(익명), 인증서는 확장 track.
+  - 주소 공간은 UNS와 같은 ISA-95 모양(`Plant1/{Area}/Line1/{설비}`). 설비마다 telemetry field를 변수로 하나씩 두고, line 전체에 걸친 것은 `LineController`에 둔다. server 상태를 바꾸는 것은 method뿐이다.
   - telemetry: `Seq` 구독 → 설비 변수 Read 한 번. simulator가 한 tick의 값을 양보 없이 한꺼번에 써서 Read 결과가 같은 tick이 되게 한다.
-  - unit: `UnitSeq` 구독 + `FetchUnits(After)` 메서드로 가져오고, 브로커 PUBACK을 받은 순번까지만 위치를 올린다. simulator는 최근 1000건을 버퍼에 둔다. 중복은 ingest의 `unit_id` 고유 인덱스가 막는다.
-  - cmd는 메서드 호출(끊김 중에는 버림), dispatch는 마지막 원문을 기억해 세션마다 다시 넘긴다.
-  - `sys/connection/simulator`는 gateway가 OPC UA 세션 상태로 대신 발행한다. MES 재발행 조건은 이 토픽의 `online: true` 그대로다.
+  - unit: `UnitSeq` 구독 + `FetchUnits(After)` method로 가져오고, broker PUBACK을 받은 순번까지만 위치를 올린다. simulator는 최근 1000건을 buffer에 둔다. 중복은 ingest의 `unit_id` 고유 index가 막는다.
+  - cmd는 method 호출(끊김 중에는 버림), dispatch는 마지막 원문을 기억해 session마다 다시 넘긴다.
+  - `sys/connection/simulator`는 gateway가 OPC UA session 상태로 대신 발행한다. MES 재발행 조건은 이 topic의 `online: true` 그대로다.
   - 재연결 1초 간격 고정, `SIM_DISPATCH_GRACE_S` 기본값 5 → 10초.
 - 이유
-  - 변수를 필드별로 두면 UaExpert에서 설비 계측값이 실제 PLC 태그처럼 보인다 (D-5의 목적: 설비 연동 시연).
-  - `FetchUnits`는 현장에서 PLC 실적을 상위 시스템이 읽고 확인하는 handshake 방식과 같은 구조다. 생산 실적처럼 잃으면 안 되는 데이터는 handshake가 흔하고, OPC UA 이벤트(Alarms & Conditions)는 주로 알람 통보에 쓴다. 현장 조언대로 비트 대신 늘어나는 번호(`UnitSeq`)를 확인 신호로 쓴다 (AI 조사, 벤더 문서·포럼 기준이라 통계는 아님. 출처는 `docs/study/opcua-gateway.md` 7절). gateway가 잠깐 꺼져도 실적(대수)을 잃지 않는다. 실적은 MES 숫자와 바로 이어져 telemetry보다 손실 비용이 크다.
+  - 변수를 field별로 두면 UaExpert에서 설비 계측값이 실제 PLC tag처럼 보인다 (D-5의 목적: 설비 연동 시연).
+  - `FetchUnits`는 현장에서 PLC 실적을 상위 system이 읽고 확인하는 handshake 방식과 같은 구조다. 생산 실적처럼 잃으면 안 되는 data는 handshake가 흔하고, OPC UA event(Alarms & Conditions)는 주로 alarm 통보에 쓴다. 현장 조언대로 bit 대신 늘어나는 번호(`UnitSeq`)를 확인 신호로 쓴다 (AI 조사, vendor 문서·forum 기준이라 통계는 아님. 출처는 `docs/study/opcua-gateway.md` 7절). gateway가 잠깐 꺼져도 실적(대수)을 잃지 않는다. 실적은 MES 숫자와 바로 이어져 telemetry보다 손실 비용이 크다.
   - dispatch는 상태(retained)라 마지막 것만 다시 넘기면 되고, cmd는 명령이라 늦게 실행되면 위험하므로 쌓지 않는다.
   - 설비 목록을 browse로 얻어 기준정보 사본을 하나 더 만들지 않는다.
 - 검토한 대안
-  - 라이브러리: python-opcua(asyncua의 이전 동기 버전, 유지보수 중단), open62541(C, Python 바인딩 미성숙), node-opcua(다른 언어 추가), Eclipse Milo(Java).
-  - telemetry를 JSON 문자열 변수 하나로: 원자적이지만 OPC UA 데이터 모델을 쓰는 의미가 없다.
-  - telemetry를 사용자 정의 구조체 타입(ExtensionObject) 변수 하나로: 원자적이고 표준적이지만 서버·클라이언트가 타입 정의를 공유하고 UaExpert 해석까지 맞춰야 해 1주 안에 위험하다 → 확장 후보.
-  - 모든 변수를 각각 구독: 알림이 tick 경계와 맞지 않아 필드가 섞인 payload가 나올 수 있다.
-  - 1초 주기 폴링: 단순하지만 tick과 주기가 어긋나 빠지거나 겹친다. 구독(OPC UA의 기본 방식)을 보여 주는 의미도 없다.
-  - OPC UA SetTriggering(트리거 항목이 다른 항목 보고를 일으킴): 이 용도에 맞지만 asyncua 서버 지원을 확인하지 못했다.
-  - unit을 OPC UA 이벤트(사용자 정의 이벤트 타입)로: 표준적이지만 gateway가 끊긴 동안의 이벤트를 잃는다. 이벤트 이력 조회(HistoryRead)를 붙이면 보완되지만 이벤트 필터·이력 구현과 테스트가 늘어 1주 안에 위험하다 → 확장 후보.
-  - gateway가 MQTT에 aiomqtt(asyncio)를 쓰기: 한 스레드로 단순해지지만 새 라이브러리를 들인다. paho는 이미 쓰고 있어 콜백만 asyncio 큐로 넘긴다.
+  - library: python-opcua(asyncua의 이전 동기 version, 유지보수 중단), open62541(C, Python 바인딩 미성숙), node-opcua(다른 언어 추가), Eclipse Milo(Java).
+  - telemetry를 JSON 문자열 변수 하나로: 원자적이지만 OPC UA data model을 쓰는 의미가 없다.
+  - telemetry를 사용자 정의 구조체 type(ExtensionObject) 변수 하나로: 원자적이고 표준적이지만 server·client가 type 정의를 공유하고 UaExpert 해석까지 맞춰야 해 1주 안에 위험하다 → 확장 후보.
+  - 모든 변수를 각각 구독: 알림이 tick 경계와 맞지 않아 field가 섞인 payload가 나올 수 있다.
+  - 1초 주기 polling: 단순하지만 tick과 주기가 어긋나 빠지거나 겹친다. 구독(OPC UA의 기본 방식)을 보여 주는 의미도 없다.
+  - OPC UA SetTriggering(trigger 항목이 다른 항목 보고를 일으킴): 이 용도에 맞지만 asyncua server 지원을 확인하지 못했다.
+  - unit을 OPC UA event(사용자 정의 event type)로: 표준적이지만 gateway가 끊긴 동안의 event를 잃는다. event 이력 조회(HistoryRead)를 붙이면 보완되지만 event filter·이력 구현과 test가 늘어 1주 안에 위험하다 → 확장 후보.
+  - gateway가 MQTT에 aiomqtt(asyncio)를 쓰기: 한 thread로 단순해지지만 새 library를 들인다. paho는 이미 쓰고 있어 callback만 asyncio queue로 넘긴다.
 - 감수한 점
-  - `FetchUnits`의 반환값이 JSON 문자열이라 OPC UA 타입 체계를 쓰지 않는다 (병렬 배열 여러 개보다 단순해서 골랐다).
+  - `FetchUnits`의 반환값이 JSON 문자열이라 OPC UA type 체계를 쓰지 않는다 (병렬 배열 여러 개보다 단순해서 골랐다).
   - Read 사이에 tick이 넘어가면 그 tick의 telemetry는 빠진다 (seq 누락 경고로 드러난다).
   - gateway가 1000건을 넘게 꺼져 있으면 unit을 잃는다. gateway가 꺼져 있는 동안 simulator 연결 상태는 마지막 값으로 남는다.
   - 기동 대기가 10초로 늘어 simulator 재시작 후 첫 투입이 늦어진다.
-  - 보안 없는 OPC UA는 실제 현장 구성이 아니다. 포트를 `127.0.0.1`에만 연다.
-- 확인 방법: 단위 테스트(payload 변환, seq 중복 판정, `acked`·`BootId`, unit 버퍼 경계: 비었을 때·100건 넘을 때·밀려난 순번), 같은 프로세스 asyncua 서버로 통합 테스트(Read 원자성, 메서드 호출).
-  Docker: UNS 토픽 7종이 그대로 나오는지, 생산 중 gateway 재시작 후 작업지시별 GOOD+NG = quantity인지(unit 손실 없음), simulator 재시작 후 seq가 1부터·dispatch 기동 대기 안에 최신 값이 도착하는지, UaExpert(또는 asyncua `uals`)로 주소 공간 탐색.
+  - 보안 없는 OPC UA는 실제 현장 구성이 아니다. port를 `127.0.0.1`에만 연다.
+- 확인 방법: 단위 test(payload 변환, seq 중복 판정, `acked`·`BootId`, unit buffer 경계: 비었을 때·100건 넘을 때·밀려난 순번), 같은 process asyncua server로 통합 test(Read 원자성, method 호출).
+  Docker: UNS topic 7종이 그대로 나오는지, 생산 중 gateway 재시작 후 작업지시별 GOOD+NG = quantity인지(unit 손실 없음), simulator 재시작 후 seq가 1부터·dispatch 기동 대기 안에 최신 값이 도착하는지, UaExpert(또는 asyncua `uals`)로 주소 공간 탐색.
 
 ### D-21 작업지시 하달을 차 1대 단위 투입 지시로 바꾼다 (2026-12-10) — 확정 (세부는 설계 PR)
-- 상황: 2주차 설계 점검 #2. D-14의 dispatch는 작업지시별 `remaining`(MES 기준 실적이 없는 대수)을 보내는데, 시뮬레이터 재시작 직후 직전 실적이 DB에 늦게 들어가면 `remaining`이 실제보다 커서 초과 투입된다. 기동 대기 후에는 같은 작업지시의 정정을 무시하므로 바로잡을 수 없다.
-- 결정 (사람): 실제 공장처럼 MES가 **차 1대 단위**로 투입을 지시한다. 시뮬레이터는 지시받은 차만 투입한다. 이유: 시뮬레이터와 MES 연동을 현업과 최대한 비슷하게 만든다.
-- AI 제안 (세부는 D-25, spec §6): MES가 투입 순서 목록(대당 ID + 차종)을 만들어 하달하고, 시뮬레이터는 목록의 다음 차를 투입한 뒤 그 ID를 투입했다고 보고한다. ID 하나는 한 번만 투입되므로 초과 투입이 원리상 없다. 재시작으로 라인에서 사라진 차는 MES가 같은 ID로 다시 순서에 넣는다 (처음 메모는 새 ID였으나 D-25에서 같은 ID로 바꿈).
-  - D-14의 dispatch 형식(`remaining`, retained 대기열, 기동 대기 `SIM_DISPATCH_GRACE_S`)과 `unit_id` 생성 주체가 바뀐다. simulator·gateway(OPC UA 노드·메서드)·ingest·MES·spec §1·§2·§4를 함께 고친다.
+- 상황: 2주차 설계 점검 #2. D-14의 dispatch는 작업지시별 `remaining`(MES 기준 실적이 없는 대수)을 보내는데, simulator 재시작 직후 직전 실적이 DB에 늦게 들어가면 `remaining`이 실제보다 커서 초과 투입된다. 기동 대기 후에는 같은 작업지시의 정정을 무시하므로 바로잡을 수 없다.
+- 결정 (사람): 실제 공장처럼 MES가 **차 1대 단위**로 투입을 지시한다. simulator는 지시받은 차만 투입한다. 이유: simulator와 MES 연동을 현업과 최대한 비슷하게 만든다.
+- AI 제안 (세부는 D-25, spec §6): MES가 투입 순서 목록(대당 ID + 차종)을 만들어 하달하고, simulator는 목록의 다음 차를 투입한 뒤 그 ID를 투입했다고 보고한다. ID 하나는 한 번만 투입되므로 초과 투입이 원리상 없다. 재시작으로 line에서 사라진 차는 MES가 같은 ID로 다시 순서에 넣는다 (처음 memo는 새 ID였으나 D-25에서 같은 ID로 바꿈).
+  - D-14의 dispatch 형식(`remaining`, retained 대기열, 기동 대기 `SIM_DISPATCH_GRACE_S`)과 `unit_id` 생성 주체가 바뀐다. simulator·gateway(OPC UA node·method)·ingest·MES·spec §1·§2·§4를 함께 고친다.
 - 검토한 대안
   - (A) 초과 투입을 한계로 문서화하고 MES 화면에 초과 수량으로 표시: 변경 없음. 현업과 다르다.
-  - (B) 시뮬레이터가 이미 아는 작업지시도 더 작은 `remaining`(− 라인 안 재공)은 받아 줄이기: 변경이 작고 초과 투입이 거의 0이 되지만 여전히 대수 단위 하달이다.
-- 감수한 점: 고위험(1, 2, 3, 4)이라 2주차 MES 작업 앞에 설계 PR과 여러 모듈 구현이 들어간다. 그만큼 MES CRUD·수직 슬라이스가 늦어질 수 있다.
+  - (B) simulator가 이미 아는 작업지시도 더 작은 `remaining`(− line 안 재공)은 받아 줄이기: 변경이 작고 초과 투입이 거의 0이 되지만 여전히 대수 단위 하달이다.
+- 감수한 점: 고위험(1, 2, 3, 4)이라 2주차 MES 작업 앞에 설계 PR과 여러 module 구현이 들어간다. 그만큼 MES CRUD·수직 slice가 늦어질 수 있다.
 - 확인 방법: 설계 PR에서 정한다 (최소: 재시작 전후 작업지시별 투입 수 = 지시 수, DB 반영 지연·spool 재생 중 재시작해도 초과 투입 0).
 
 ### D-22 일정이 밀릴 때 미루는 순서 (2026-12-10) — 확정
-- 상황: 2주차 설계 점검 #5. 남은 3주에 MES·대시보드·PHM·brain이 이어지는데 밀릴 때의 기준이 없었다.
+- 상황: 2주차 설계 점검 #5. 남은 3주에 MES·dashboard·PHM·brain이 이어지는데 밀릴 때의 기준이 없었다.
 - 결정 (사람): 시연 흐름(작업지시 → 투입 → 실적·불량·비가동 → 화면 → 자연어 질의)이 끝까지 도는 것을 지키고, 다음 순서로 미룬다.
-  1. Codex 리뷰 대응 자동화 — 개발 도구라 결과물에 보이지 않는다. AI 협업은 ai-log·decisions로 보여 줄 수 있다.
-  2. 시뮬레이터 웜 재시작 (2주차 → 3주차로, D-26) — 현실성을 높이지만 시연 흐름에 꼭 필요하지는 않다 (2026-12-10 추가).
-  3. 위키 확장 (최소 용어집은 유지) — brain 첫 질의는 SQL + 용어집으로 된다 (D-12).
-  4. PHM 고도화 (단순 기준선 모델은 유지) — 기준선만으로 "Rule 알람보다 먼저 감지" 시연이 된다.
+  1. Codex review 대응 자동화 — 개발 도구라 결과물에 보이지 않는다. AI 협업은 ai-log·decisions로 보여 줄 수 있다.
+  2. simulator warm 재시작 (2주차 → 3주차로, D-26) — 현실성을 높이지만 시연 흐름에 꼭 필요하지는 않다 (2026-12-10 추가).
+  3. wiki 확장 (최소 용어집은 유지) — brain 첫 질의는 SQL + 용어집으로 된다 (D-12).
+  4. PHM 고도화 (단순 기준선 model은 유지) — 기준선만으로 "Rule alarm보다 먼저 감지" 시연이 된다.
   5. OEE — MES 직무에서 가장 자주 묻는 지표라 끝까지 지킨다.
-- 검토한 대안: 기능마다 반쯤 만들기 — 끝까지 이어지는 흐름이 없으면 시연이 안 된다 (roadmap 수직 슬라이스 원칙).
-- 감수한 점: 미룬 항목은 MVP 뒤 확장 트랙으로 간다.
+- 검토한 대안: 기능마다 반쯤 만들기 — 끝까지 이어지는 흐름이 없으면 시연이 안 된다 (roadmap 수직 slice 원칙).
+- 감수한 점: 미룬 항목은 MVP 뒤 확장 track으로 간다.
 
 ### D-23 OEE는 ISO 22400-2 기준으로 정식 계산한다 (2026-12-10) — 확정 (세부는 설계 PR)
 - 상황: 12-08 점검 #10, 2주차 점검 #6. roadmap 구성도에 OEE가 있지만 정의·일정이 없었다.
-- 결정 (사람): 단순 계산(하루 전체 = 계획 시간)이 아니라 정식으로 한다. 근무 캘린더, 계획 정지(휴식·예방정비) 제외, 정지 사유 코드, 6대 로스(고장, 셋업·차종 교체, 소정지·대기, 속도 저하, 공정 불량, 초기 수율).
-- 진행 (사람, 2026-12-10): 테이블(근무 캘린더·계획 정지·사유 코드)은 2주차 MES 설계 PR에 넣고, 계산·화면과 시뮬레이터 로스 모델(차종 교체, 속도 저하, 초기 수율)은 3주차 대시보드 작업에서 한다.
+- 결정 (사람): 단순 계산(하루 전체 = 계획 시간)이 아니라 정식으로 한다. 근무 calendar, 계획 정지(휴식·예방정비) 제외, 정지 사유 code, 6대 loss(고장, setup·차종 교체, 소정지·대기, 속도 저하, 공정 불량, 초기 수율).
+- 진행 (사람, 2026-12-10): table(근무 calendar·계획 정지·사유 code)은 2주차 MES 설계 PR에 넣고, 계산·화면과 simulator loss model(차종 교체, 속도 저하, 초기 수율)은 3주차 dashboard 작업에서 한다.
 - 검토한 대안
-  - 단순 계산: 기존 데이터(status, production_unit, 기준 사이클)만으로 된다. 현업 정의와 다르다.
+  - 단순 계산: 기존 data(status, production_unit, 기준 cycle)만으로 된다. 현업 정의와 다르다.
   - 단순 계산 + 손실 분해(고장·대기 사유·불량): `idle_reason`이 있어 추가 비용이 적다. AI 추천이었다.
-- 감수한 점: 테이블·입력 화면·시뮬레이터 모델이 늘어 범위가 커진다. D-22에서 OEE는 마지막에 미루는 항목이다.
+- 감수한 점: table·입력 화면·simulator model이 늘어 범위가 커진다. D-22에서 OEE는 마지막에 미루는 항목이다.
 
-### D-24 진동 감시는 회전 기계에 ISO 20816-3, 로봇에는 정상값 대비 기준 (2026-12-10) — 방향 확정, 기준값 검토 중
-- 상황: 2주차 설계 점검 #8, D-3. 설비 8대 중 6대가 로봇이고 체결 공구·액 주입기가 1대씩이다. ISO 10816-3을 대체한 ISO 20816-3은 15 kW 이상 회전 기계(모터·펌프·팬 등)용이라 로봇에 그대로 쓸 수 없다. 현장에서 진동을 감시하는 대상도 주로 컨베이어 구동부, 도장 부스 급배기 팬, 펌프, 압축기 같은 회전 기계다.
-- 결정 (사람): 시뮬레이터에 회전 기계 설비를 추가하거나 일부를 바꾸고(예: 도장 부스 급기 팬, 의장 컨베이어 구동부), 그 설비에는 ISO 20816-3 경계값을 쓴다. 로봇은 설비별 정상값 대비 추세 기준을 쓴다. 어느 설비를 넣을지와 숫자는 3주차 PHM 설계에서 정한다 (PHM이 회전 기계 데이터로 하는 편이 현업에 맞다).
+### D-24 진동 감시는 회전 기계에 ISO 20816-3, robot에는 정상값 대비 기준 (2026-12-10) — 방향 확정, 기준값 검토 중
+- 상황: 2주차 설계 점검 #8, D-3. 설비 8대 중 6대가 robot이고 체결 공구·액 주입기가 1대씩이다. ISO 10816-3을 대체한 ISO 20816-3은 15 kW 이상 회전 기계(motor·pump·fan 등)용이라 robot에 그대로 쓸 수 없다. 현장에서 진동을 감시하는 대상도 주로 conveyor 구동부, 도장 booth 급배기 fan, pump, 압축기 같은 회전 기계다.
+- 결정 (사람): simulator에 회전 기계 설비를 추가하거나 일부를 바꾸고(예: 도장 booth 급기 fan, 의장 conveyor 구동부), 그 설비에는 ISO 20816-3 경계값을 쓴다. robot은 설비별 정상값 대비 추세 기준을 쓴다. 어느 설비를 넣을지와 숫자는 3주차 PHM 설계에서 정한다 (PHM이 회전 기계 data로 하는 편이 현업에 맞다).
 - 기준값: 2차 출처끼리 다르다 (Group 2 강성 기초: Fabrico 1.4/2.8/4.5 mm/s, Vibromera 1.12/2.8/7.1). 원문(KS B ISO 20816-3 또는 10816-3)을 확인할 때까지 '검토 중'이다.
 - 검토한 대안
-  - (가) 설비는 그대로 두고 "각 설비의 구동 전동기"를 잰다고 정의: 변경이 작다. 로봇 설비를 표준 대상처럼 쓰는 것이 현업과 다르다.
-  - 로봇에 ISO 경계값을 그대로 쓰기 (현재 D-3): 적용 범위 밖이다.
-- 감수한 점: 설비 기준정보·시뮬레이터·OPC UA 노드·DB 기준정보가 바뀐다 (spec §1 먼저). 그때까지 알람 문구의 "ISO 10816 Zone C/D" 표기와 7.1/11.2는 그대로 남는다 (D-3).
+  - (가) 설비는 그대로 두고 "각 설비의 구동 전동기"를 잰다고 정의: 변경이 작다. robot 설비를 표준 대상처럼 쓰는 것이 현업과 다르다.
+  - robot에 ISO 경계값을 그대로 쓰기 (현재 D-3): 적용 범위 밖이다.
+- 감수한 점: 설비 기준정보·simulator·OPC UA node·DB 기준정보가 바뀐다 (spec §1 먼저). 그때까지 alarm 문구의 "ISO 10816 Zone C/D" 표기와 7.1/11.2는 그대로 남는다 (D-3).
 
-### D-25 MES 설계: 투입 순서·차 상태·비가동·API (2026-12-10) — 확정 (설계 PR #44 머지로)
-- 사람 확인 (2026-12-10, 추천대로): ① 작업지시 수량 = 투입 대수, NG 대체 투입 없음 ② 재시작으로 사라진 차는 같은 `unit_id`로 재투입 ③ MQTT 라이브러리 Paho Java ④ 근무조 seed DAY 06–15 / NIGHT 15–24 (Asia/Seoul), 휴식 각 1시간
-- 상황: 2주차 설계 점검 #1·#3·#4와 D-21(차 1대 단위 투입 지시)·D-23(OEE 테이블)의 세부가 필요했다. spec.md §6, §2 dispatch·launch, §4.
+### D-25 MES 설계: 투입 순서·차 상태·비가동·API (2026-12-10) — 확정 (설계 PR #44 merge로)
+- 사람 확인 (2026-12-10, 추천대로): ① 작업지시 수량 = 투입 대수, NG 대체 투입 없음 ② 재시작으로 사라진 차는 같은 `unit_id`로 재투입 ③ MQTT library Paho Java ④ 근무조 seed DAY 06–15 / NIGHT 15–24 (Asia/Seoul), 휴식 각 1시간
+- 상황: 2주차 설계 점검 #1·#3·#4와 D-21(차 1대 단위 투입 지시)·D-23(OEE table)의 세부가 필요했다. spec.md §6, §2 dispatch·launch, §4.
 - 제안 (AI)
-  - `unit_id`를 MES가 정한다 (`U` + 투입 순서 번호). MES 테이블 `vehicle_unit`이 차 1대의 상태(`QUEUED`→`LAUNCHED`→`GOOD`/`NG`)를 갖는다.
-  - dispatch = 다음에 투입할 차 목록(앞 20대). simulator는 이번 기동에 투입한 `unit_id`를 기억해 중복 투입하지 않고, 투입하면 launch 이벤트를 낸다 (unit과 같은 `FetchUnits` handshake).
-  - simulator 재시작은 `sys/connection/simulator` payload에 더한 `boot_id`로 안다. MES는 `boot_id`가 다른 `LAUNCHED` 차를 `QUEUED`로 되돌려 같은 `unit_id`로 다시 투입한다. dispatch에 `boot_id`를 실어, 새 기동은 자기 `boot_id`가 적힌 목록으로만 투입한다 (기동 handshake. mes-api가 멈춘 동안 옛 목록에 남은 완성 차를 다시 만들지 않기 위해, Codex 리뷰 PR #44). 되돌리기 전에 ingest `production_unit`에 결과가 있는지 확인한다. 기동 대기(`SIM_DISPATCH_GRACE_S`)는 없앤다.
+  - `unit_id`를 MES가 정한다 (`U` + 투입 순서 번호). MES table `vehicle_unit`이 차 1대의 상태(`QUEUED`→`LAUNCHED`→`GOOD`/`NG`)를 갖는다.
+  - dispatch = 다음에 투입할 차 목록(앞 20대). simulator는 이번 기동에 투입한 `unit_id`를 기억해 중복 투입하지 않고, 투입하면 launch event를 낸다 (unit과 같은 `FetchUnits` handshake).
+  - simulator 재시작은 `sys/connection/simulator` payload에 더한 `boot_id`로 안다. MES는 `boot_id`가 다른 `LAUNCHED` 차를 `QUEUED`로 되돌려 같은 `unit_id`로 다시 투입한다. dispatch에 `boot_id`를 실어, 새 기동은 자기 `boot_id`가 적힌 목록으로만 투입한다 (기동 handshake. mes-api가 멈춘 동안 옛 목록에 남은 완성 차를 다시 만들지 않기 위해, Codex review PR #44). 되돌리기 전에 ingest `production_unit`에 결과가 있는지 확인한다. 기동 대기(`SIM_DISPATCH_GRACE_S`)는 없앤다.
   - mes-api는 MQTT(Paho Java, persistent session, 수동 ack)로 launch·unit·status를 직접 받는다. DB(ingest)를 거치지 않으므로 DB 반영 지연이 투입 수에 영향을 주지 않는다 (점검 #2의 원인 제거).
   - 비가동 = status의 `DOWN` 진입~이탈 1구간 (재연결로 다시 온 `DOWN`은 구간을 유지). status payload에 `work_order_id`를 더한다.
-  - OEE 시간은 실제 UTC 기준, 기준 사이클은 `SIM_SPEED`로 나눠 실제 시간으로 바꾼다. 반복 `equipment_down` 알람과 건수를 따로 본다.
+  - OEE 시간은 실제 UTC 기준, 기준 cycle은 `SIM_SPEED`로 나눠 실제 시간으로 바꾼다. 반복 `equipment_down` alarm과 건수를 따로 본다.
   - 작업지시 수량 = 투입 대수. NG 대체 투입 없음. 불량은 NG 차 1대 = `defect` 1행, 사유는 운영자가 분류.
-  - REST API 표(§6), 오류는 RFC 7807, OpenAPI 계약 파일.
+  - REST API 표(§6), 오류는 RFC 7807, OpenAPI 계약 file.
 - 이유
-  - ID 하나는 한 번만 투입되고, 재공 판단을 "옛 기동에 투입됐는데 끝나지 않은 차"로 정확히 할 수 있다. 같은 MQTT 연결의 발행 순서 덕분에 옛 기동 이벤트를 새 `online`보다 먼저 받는다 (토픽이 달라도 Mosquitto가 한 구독자에게 받은 순서대로 넘긴다는 전제. MQTT 표준은 같은 토픽 안의 순서만 보장하므로 구현 PR의 Docker 확인으로 검증한다).
+  - ID 하나는 한 번만 투입되고, 재공 판단을 "옛 기동에 투입됐는데 끝나지 않은 차"로 정확히 할 수 있다. 같은 MQTT 연결의 발행 순서 덕분에 옛 기동 event를 새 `online`보다 먼저 받는다 (topic이 달라도 Mosquitto가 한 구독자에게 받은 순서대로 넘긴다는 전제. MQTT 표준은 같은 topic 안의 순서만 보장하므로 구현 PR의 Docker 확인으로 검증한다).
   - 실제 공장의 투입 순서 하달·투입 실적(AVI)·차 단위 추적과 같은 구조라 MES 직무 시연에 맞다.
 - 검토한 대안
   - MES가 DB(`production_unit`)에서 실적을 읽기: ingest 배치·spool 지연만큼 틀린다 (점검 #2 원인).
   - 재시작으로 사라진 차에 새 `unit_id`를 주기: 현실에 더 가깝지만 옛 ID와 새 ID를 잇는 관계가 하나 더 생긴다. 같은 ID 재투입으로 단순화했다.
   - 기동 대기 유지: 시간으로 기다려도 mes-api가 멈춰 있으면 옛 목록으로 투입한다. `boot_id` handshake가 이 경우까지 막는다.
-  - MQTT 라이브러리: Spring Integration MQTT (Paho 위의 추상화, 수동 ack·순서 제어가 덜 직접적), HiveMQ MQTT Client (MQTT 5 지원, 팀에 덜 알려짐).
-  - 비가동을 ingest가 기록: MES 업무 데이터를 수집 모듈이 쓰게 된다.
-  - NG만큼 추가 투입: 계획 수량을 맞추지만 상태 전이·완료 판정이 복잡해진다 → 확장 트랙(수리 라인).
+  - MQTT library: Spring Integration MQTT (Paho 위의 추상화, 수동 ack·순서 제어가 덜 직접적), HiveMQ MQTT Client (MQTT 5 지원, team에 덜 알려짐).
+  - 비가동을 ingest가 기록: MES 업무 data를 수집 module이 쓰게 된다.
+  - NG만큼 추가 투입: 계획 수량을 맞추지만 상태 전이·완료 판정이 복잡해진다 → 확장 track(수리 line).
 - 감수한 점
-  - simulator·gateway·mes-api와 payload(dispatch·status·connection, 새 launch)가 함께 바뀐다. DB 볼륨 초기화가 필요하다.
-  - 브로커 재시작 때 mes-api 큐에 남은 메시지는 잃을 수 있다 (`persistence false`). `reconcile` API로 드러낸다.
+  - simulator·gateway·mes-api와 payload(dispatch·status·connection, 새 launch)가 함께 바뀐다. DB volume 초기화가 필요하다.
+  - broker 재시작 때 mes-api queue에 남은 message는 잃을 수 있다 (`persistence false`). `reconcile` API로 드러낸다.
   - 옛 기동 unit이 새 online보다 늦게 오면(정상 경로에서는 없음) 1대가 두 번 만들어질 수 있다.
-  - simulator가 재시작할 때 mes-api가 멈춰 있으면, mes-api가 돌아올 때까지 라인이 투입하지 않는다.
-- 확인 방법 (구현 PR): 순수 클래스 단위 테스트(상태 표의 각 행, 중복·순서 바뀐 이벤트, 재시작 되돌리기), Docker: 작업지시 10대 하달 → 생산 중 simulator 재시작 → `vehicle_unit` GOOD+NG = 10, 같은 `unit_id`의 unit 이벤트 1건, `reconcile` 일치. mes-api 재시작 중 생산이 이어져도 실적 일치. ASSY-02 고장·수리 → `downtime` 1행.
+  - simulator가 재시작할 때 mes-api가 멈춰 있으면, mes-api가 돌아올 때까지 line이 투입하지 않는다.
+- 확인 방법 (구현 PR): 순수 class 단위 test(상태 표의 각 행, 중복·순서 바뀐 event, 재시작 되돌리기), Docker: 작업지시 10대 하달 → 생산 중 simulator 재시작 → `vehicle_unit` GOOD+NG = 10, 같은 `unit_id`의 unit event 1건, `reconcile` 일치. mes-api 재시작 중 생산이 이어져도 실적 일치. ASSY-02 고장·수리 → `downtime` 1행.
 
-### D-26 시뮬레이터 웜 재시작: 평소 재시작은 상태를 보존한다 (2026-12-10) — 확정 (세부는 설계 PR)
-- 상황: 지금 시뮬레이터는 재시작하면 라인 위 차(재공)·투입 기록이 메모리와 함께 사라진다 (항상 콜드 스타트). 실제 PLC는 보존 메모리(retentive memory)로 재시작 뒤에도 차 추적·카운터를 유지하고, 차도 물리적으로 라인에 남는다.
-- 결정 (사람): 두 경우를 모두 시뮬레이션한다.
-  - 웜 재시작(평소): 라인 상태를 파일에 저장했다가 복원해 이어서 생산한다. `boot_id`는 그대로라 gateway·MES는 바꾸지 않는다 (D-20 "OPC UA 연결만 끊김, BootId 같으면 이어서" 규칙과 D-25가 그대로 맞는다).
-  - 콜드 스타트(일부러: 상태 파일 삭제 또는 옵션): 새 `boot_id`로 빈 라인에서 시작하고 MES가 재공을 되돌려 다시 맞춘다 (D-25, spec §6).
+### D-26 simulator warm 재시작: 평소 재시작은 상태를 보존한다 (2026-12-10) — 확정 (세부는 설계 PR)
+- 상황: 지금 simulator는 재시작하면 line 위 차(재공)·투입 기록이 memory와 함께 사라진다 (항상 cold start). 실제 PLC는 보존 memory(retentive memory)로 재시작 뒤에도 차 추적·counter를 유지하고, 차도 물리적으로 line에 남는다.
+- 결정 (사람): 두 경우를 모두 simulation한다.
+  - warm 재시작(평소): line 상태를 file에 저장했다가 복원해 이어서 생산한다. `boot_id`는 그대로라 gateway·MES는 바꾸지 않는다 (D-20 "OPC UA 연결만 끊김, BootId 같으면 이어서" 규칙과 D-25가 그대로 맞는다).
+  - cold start(일부러: 상태 file 삭제 또는 option): 새 `boot_id`로 빈 line에서 시작하고 MES가 재공을 되돌려 다시 맞춘다 (D-25, spec §6).
   - 일정: 2주차, 차 1대 단위 투입 구현(D-21) 바로 다음. 밀리면 3주차 (D-22 2번).
-- AI 제안 (설계 PR에서 확정): 저장할 상태(버퍼·설비별 차와 남은 작업·열화·투입한 `unit_id`·받은 dispatch·unit 버퍼·`UnitSeq`·설비별 `seq`·누적 카운터), 저장 주기, 쓰다 죽어도 깨지지 않는 저장(임시 파일 → 이름 바꾸기), 저장 뒤 일어난 일(저장 주기 사이의 투입·실적)의 처리.
-- 이유: 현업과 같은 재시작 동작. 고칠 곳이 시뮬레이터뿐이다. 투입 구현 직후에 하면 저장할 상태를 한 번에 정할 수 있다.
-- 검토한 대안: 콜드 스타트만 유지 — 평소 재시작에도 재공이 사라져 현업과 다르다. 웜 재시작만 — 메모리 초기화 뒤 MES 재동기화(실제로 필요한 기능)를 보여 줄 수 없다.
+- AI 제안 (설계 PR에서 확정): 저장할 상태(buffer·설비별 차와 남은 작업·열화·투입한 `unit_id`·받은 dispatch·unit buffer·`UnitSeq`·설비별 `seq`·누적 counter), 저장 주기, 쓰다 죽어도 깨지지 않는 저장(임시 file → 이름 바꾸기), 저장 뒤 일어난 일(저장 주기 사이의 투입·실적)의 처리.
+- 이유: 현업과 같은 재시작 동작. 고칠 곳이 simulator뿐이다. 투입 구현 직후에 하면 저장할 상태를 한 번에 정할 수 있다.
+- 검토한 대안: cold start만 유지 — 평소 재시작에도 재공이 사라져 현업과 다르다. warm 재시작만 — memory 초기화 뒤 MES 재동기화(실제로 필요한 기능)를 보여 줄 수 없다.
 - 감수한 점: 저장 주기 사이에 죽으면 그 사이의 변화가 빠질 수 있다 (설계 PR에서 다룬다). 고위험(1, 3)이라 설계 PR을 먼저 연다.

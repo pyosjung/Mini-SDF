@@ -46,7 +46,7 @@ def test_ignores_other_users_and_uses_newest_summary():
 
 
 def test_hook_output_shape():
-    out = hook_output(["- 최근 세션 요약: x.md"], [classify(1, "t", HEAD, [summary(HEAD, False)])])
+    out = hook_output(["- 최근 session 요약: x.md"], [classify(1, "t", HEAD, [summary(HEAD, False)])])
     assert out["hookSpecificOutput"]["hookEventName"] == "SessionStart"
     ctx = out["hookSpecificOutput"]["additionalContext"]
     assert "PR #1" in ctx and "x.md" in ctx
@@ -66,7 +66,7 @@ def test_parse_pages_joins_paginated_arrays():
 
 SESSION = """# s
 - **AI가 한 것**
-  - hook이 최근 세션의 다음 할 일을 읽음
+  - hook이 최근 session의 다음 할 일을 읽음
 - **결과**: x
 - **다음 할 일**
   - A 하기
@@ -76,7 +76,7 @@ SESSION = """# s
 """
 
 GUIDE = """## 지금 내가 할 일 (2026-12-08 기준)
-- [ ] PR 머지
+- [ ] PR merge
 - [x] 끝난 일
 
 ## 공부 자료
@@ -87,7 +87,7 @@ ROADMAP = """## 4주 일정
 
 | 주차 | 내용 | 상태 |
 |---|---|---|
-| 1주 | 시뮬레이터 | 완료 |
+| 1주 | simulator | 완료 |
 | 1주 | UNS 전환 | 남음 |
 | 2주 | MES API | |
 
@@ -105,7 +105,7 @@ def test_section_items_ignores_lines_that_only_mention_title():
 
 def test_section_items_bullet_and_heading_forms():
     assert section_items(SESSION, "다음 할 일") == ["A 하기", "B 하기"]
-    assert open_todos(section_items(GUIDE, "지금 내가 할 일")) == ["PR 머지"]
+    assert open_todos(section_items(GUIDE, "지금 내가 할 일")) == ["PR merge"]
     assert section_items(SESSION, "없는 제목") == []
 
 
@@ -116,13 +116,13 @@ def test_roadmap_pending_only_schedule_rows_not_done():
 def test_roadmap_pending_with_plan_date_columns():
     text = (
         "## 4주 일정\n\n| 주차 | 내용 | 상태 | 계획 완료 | 실제 완료 |\n|---|---|---|---|---|\n"
-        "| 1주 | 시뮬레이터 | 완료 | 12-08 | 12-08 |\n| 1주 | UNS 전환 | 남음 | 12-14 | |\n"
-        "| 2주 | MES API | | 12-21 | |\n| 3주 | 대시보드 | | | |\n"
+        "| 1주 | simulator | 완료 | 12-08 | 12-08 |\n| 1주 | UNS 전환 | 남음 | 12-14 | |\n"
+        "| 2주 | MES API | | 12-21 | |\n| 3주 | dashboard | | | |\n"
     )
     assert roadmap_pending(text) == [
         "1주 UNS 전환 (남음, 계획 12-14)",
         "2주 MES API (계획 12-21)",
-        "3주 대시보드",
+        "3주 dashboard",
     ]
 
 
@@ -139,7 +139,7 @@ def test_briefing_reads_latest_session(tmp_path):
 
 
 def test_latest_session_orders_same_day_by_added_time(tmp_path):
-    # 이름순이면 "협업"이 "llm"보다 뒤라 오래된 파일이 뽑히던 문제
+    # 이름순이면 "협업"이 "llm"보다 뒤라 오래된 file이 뽑히던 문제
     for name in ("2026-12-07-z.md", "2026-12-08-협업.md", "2026-12-08-llm.md"):
         (tmp_path / name).write_text("x", encoding="utf-8")
     added = {"2026-12-07-z.md": 300.0, "2026-12-08-협업.md": 100.0, "2026-12-08-llm.md": 200.0}

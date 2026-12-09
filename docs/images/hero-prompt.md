@@ -1,9 +1,9 @@
-# Mini-SDF 대표 이미지 생성 기록
+# Mini-SDF 대표 image 생성 기록
 
 - 생성 날짜 2026-12-08 (KST)
-- 도구 Codex 내장 이미지 생성 기능
+- 도구 Codex 내장 image 생성 기능
 
-## 사용한 프롬프트
+## 사용한 prompt
 
 ```text
 Use case: illustration-story
