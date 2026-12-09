@@ -362,12 +362,12 @@ Java 21 + Spring Boot 3. DB는 위 §4 테이블을 쓰고, MQTT로 투입 순�
 |---|---|
 | 작업지시 하달 (API `release`) | 작업지시 수량만큼 `vehicle_unit`을 `QUEUED`로 만든다. `seq_no`는 전역 순서(마지막 + 1), `unit_id = "U" + seq_no 9자리`. 작업지시 `RELEASED`. dispatch 다시 발행 |
 | launch | 그 차를 `LAUNCHED`, `launched_at`, `launched_boot_id = payload.boot_id`. `CANCELLED`인 차도 실제로 투입됐으므로 `LAUNCHED`로 바꾼다. 작업지시가 `RELEASED`면 `IN_PROGRESS`로 (이미 `CANCELLED`면 그대로). dispatch 다시 발행. 이미 끝난(`GOOD`/`NG`) 차면 무시하고 경고 로그 |
-| unit | 그 차를 `GOOD`/`NG`, `completed_at`, `completed_equipment`. `NG`면 `defect` 1행(`UNCLASSIFIED`). 이미 끝난 차면 무시 (중복). `QUEUED`·`CANCELLED`인 차의 unit(launch를 놓쳤거나 취소와 엇갈린 경우)도 실적으로 받는다. 작업지시가 끝 상태가 아니면(`RELEASED`·`IN_PROGRESS`) `IN_PROGRESS`로 하고, 차가 모두 끝나면 `DONE` (`CANCELLED`면 그대로). launch를 놓쳐도 작업지시가 완료된다 (Codex 리뷰 PR #44) |
+| unit | 그 차를 `GOOD`/`NG`, `completed_at`, `completed_equipment`. `NG`면 `defect` 1행(`UNCLASSIFIED`). 이미 끝난 차면 무시 (중복). `QUEUED`·`CANCELLED`인 차의 unit(launch를 놓쳤거나 취소와 엇갈린 경우)도 실적으로 받는다. 작업지시가 끝 상태가 아니면(`RELEASED`·`IN_PROGRESS`) `IN_PROGRESS`로 하고, 차가 모두 끝나면 `DONE` (`CANCELLED`면 그대로). launch를 놓쳐도 작업지시가 완료된다 (Codex 리뷰 PR #44). `QUEUED`였던 차면 dispatch 다시 발행 |
 | `simulator` online | `boot_id`가 다른 `LAUNCHED` 차마다: ingest의 `production_unit`에 그 `unit_id`가 있으면 unit을 받은 것과 같이 처리한다 (MES가 unit 이벤트를 놓친 경우, 작업지시 전이 포함). 없으면 `QUEUED`로 되돌리고 `relaunch_count + 1` (재시작으로 사라진 재공). 그 `boot_id`를 현재 기동으로 기억하고 dispatch를 `boot_id`와 함께 다시 발행. 열린 `downtime`은 online `ts`로 닫는다(`end_estimated`) |
 | MES에 없는 `unit_id` (작업지시 없이 돈 차) | 무시 |
 
 - dispatch 목록 = `QUEUED` 차를 `relaunch_count > 0`인 것 먼저, 그다음 `seq_no` 순으로 앞에서 `MES_SEQUENCE_WINDOW`대.
-- 다시 발행하는 때: release·cancel, launch 처리 후, `simulator` online, mes-api 기동 직후. `boot_id`는 `line_state.sim_boot_id`를 쓴다 (online 처리와 같은 트랜잭션에서 바꾼다).
+- 다시 발행하는 때: **`QUEUED` 차 목록이 바뀐 처리마다** (release·cancel, launch, `QUEUED` 차의 unit(launch를 놓친 경우), 재공 되돌리기), 그리고 `simulator` online, mes-api 기동 직후. 한 메시지 처리가 끝나고 트랜잭션이 커밋된 뒤 한 번 발행한다 (Codex 리뷰 PR #44: launch를 놓친 차를 unit으로 끝낼 때 목록을 갱신하지 않으면 라인이 멈춘다). `boot_id`는 `line_state.sim_boot_id`를 쓴다 (online 처리와 같은 트랜잭션에서 바꾼다).
 - 작업지시 수량은 **투입 대수**다. `NG` 차를 대신할 차를 자동으로 더 투입하지 않는다 (양품 부족은 실적에 그대로 보인다). 실제 공장의 수리(재작업) 라인은 확장 트랙.
 - 상태·순서 계산(위 표)은 I/O 없는 순수 클래스로 두고 단위 테스트한다.
 
