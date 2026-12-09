@@ -51,19 +51,13 @@
 - **작업 중**: 결정이 필요하면 AI가 묻는다. 이해 안 되는 설명은 바로 되묻는다. (되물어서 AI 오류를 잡은 사례가 `docs/ai-log.md`에 있다)
 - **끝**: "세션 정리해 줘"라고 하면 세션 요약·토큰 기록을 남긴다.
 
-## 지금 내가 할 일 (2026-12-09 세션 종료 기준)
-- [ ] 이 세션 정리 PR: Claude가 "머지하셔도 됩니다"라고 하면 머지. 머지된 PR 페이지의 **Revert 버튼은 누르지 않는다** (PR #37)
-- [ ] 새 세션 시작: 2주차 첫 세션이라 Claude가 설계 전체 점검(`design-audit`)을 먼저 제안한다. 결정 #6·#10을 함께 답하면 2주차 설계 PR에 바로 들어간다
+## 지금 내가 할 일 (2026-12-10 기준)
+- [ ] 2주차 결정 기록 PR(D-21~D-24): Claude가 "머지하셔도 됩니다"라고 하면 머지. 머지된 PR 페이지의 **Revert 버튼은 누르지 않는다** (PR #37)
 - 참고: OPC UA 노드는 화면 도구 없이 명령으로 볼 수 있다: `docker compose exec gateway uals -u opc.tcp://simulator:4840/msdf/ -n "ns=2;s=Plant1" -d 3`, 값 하나는 `uaread … -n "ns=2;s=ASSY-02.VibrationMmS"` (UaExpert는 로그인 문제로 생략, Node-RED는 확장 트랙)
 - [ ] PR #33 본문의 "spec에 적지 않은 세부" 5가지가 생각과 맞는지 (asyncua 2.1.0, Null 쓰기 검사 끄기, 영역 NodeId, 깨진 dispatch는 기억 안 함, seq 0은 안 보냄)
 - [ ] 모듈 설명서 읽어 보기: `simulator/README.md`(OPC UA 서버 절 새로) → `gateway/README.md`(새 모듈) → `ingest/README.md` → `db/README.md`
 - [ ] `docs/study/opcua-gateway.md` 읽어 보기. 이해 안 되는 곳은 물어보기
-- [ ] 설계 점검 결정 (`docs/reviews/2026-12-10-design-audit.md`, 12-08 남은 결정 포함)
-  - #2 MES 재발행 때 DB 반영 지연으로 생기는 초과 투입을 한계로 문서화할지 (추천: 한다)
-  - #5 일정이 밀리면 리뷰 자동화 → 위키 확장 → PHM 고도화 → OEE 순으로 미룰지 (추천)
-  - #6 OEE를 MVP에 단순 계산으로 넣을지 (추천: 넣는다)
-  - #8 D-3 확정 전까지 진동 알람 문구를 '임시 기준'으로 바꿀지 (추천: 바꾼다)
-- [ ] D-3 진동 알람 기준 7.1/11.2 mm/s: ISO 10816 원문을 확인하고 확정 여부 결정 (지금 '검토 중')
+- [ ] 진동 기준 원문 확인 (D-24): KS B ISO 20816-3(또는 10816-3)의 Group 2(15~300 kW) 강성·유연 기초 경계값 표. 2차 출처끼리 숫자가 다르다. 3주차 PHM 설계 전까지
 
 ## 공부 자료
 - `docs/study/docker-test.md` — Docker 작동 테스트 과정과 개념
