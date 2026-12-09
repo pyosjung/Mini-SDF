@@ -273,7 +273,7 @@ AI가 대화를 바탕으로 쓰고 사람이 검토한다. 결정은 사람이 
 ### D-21 작업지시 하달을 차 1대 단위 투입 지시로 바꾼다 (2026-12-10) — 확정 (세부는 설계 PR)
 - 상황: 2주차 설계 점검 #2. D-14의 dispatch는 작업지시별 `remaining`(MES 기준 실적이 없는 대수)을 보내는데, 시뮬레이터 재시작 직후 직전 실적이 DB에 늦게 들어가면 `remaining`이 실제보다 커서 초과 투입된다. 기동 대기 후에는 같은 작업지시의 정정을 무시하므로 바로잡을 수 없다.
 - 결정 (사람): 실제 공장처럼 MES가 **차 1대 단위**로 투입을 지시한다. 시뮬레이터는 지시받은 차만 투입한다. 이유: 시뮬레이터와 MES 연동을 현업과 최대한 비슷하게 만든다.
-- AI 제안 (설계 PR에서 확정): MES가 투입 순서 목록(대당 ID + 차종)을 만들어 하달하고, 시뮬레이터는 목록의 다음 차를 투입한 뒤 그 ID를 투입했다고 보고한다. ID 하나는 한 번만 투입되므로 초과 투입이 원리상 없다. 재시작으로 라인에서 사라진 차는 MES가 새 ID로 다시 순서에 넣는다.
+- AI 제안 (세부는 D-25, spec §6): MES가 투입 순서 목록(대당 ID + 차종)을 만들어 하달하고, 시뮬레이터는 목록의 다음 차를 투입한 뒤 그 ID를 투입했다고 보고한다. ID 하나는 한 번만 투입되므로 초과 투입이 원리상 없다. 재시작으로 라인에서 사라진 차는 MES가 같은 ID로 다시 순서에 넣는다 (처음 메모는 새 ID였으나 D-25에서 같은 ID로 바꿈).
   - D-14의 dispatch 형식(`remaining`, retained 대기열, 기동 대기 `SIM_DISPATCH_GRACE_S`)과 `unit_id` 생성 주체가 바뀐다. simulator·gateway(OPC UA 노드·메서드)·ingest·MES·spec §1·§2·§4를 함께 고친다.
 - 검토한 대안
   - (A) 초과 투입을 한계로 문서화하고 MES 화면에 초과 수량으로 표시: 변경 없음. 현업과 다르다.
@@ -308,3 +308,32 @@ AI가 대화를 바탕으로 쓰고 사람이 검토한다. 결정은 사람이 
   - (가) 설비는 그대로 두고 "각 설비의 구동 전동기"를 잰다고 정의: 변경이 작다. 로봇 설비를 표준 대상처럼 쓰는 것이 현업과 다르다.
   - 로봇에 ISO 경계값을 그대로 쓰기 (현재 D-3): 적용 범위 밖이다.
 - 감수한 점: 설비 기준정보·시뮬레이터·OPC UA 노드·DB 기준정보가 바뀐다 (spec §1 먼저). 그때까지 알람 문구의 "ISO 10816 Zone C/D" 표기와 7.1/11.2는 그대로 남는다 (D-3).
+
+### D-25 MES 설계: 투입 순서·차 상태·비가동·API (2026-12-10) — 확정 (설계 PR #44 머지로)
+- 사람 확인 (2026-12-10, 추천대로): ① 작업지시 수량 = 투입 대수, NG 대체 투입 없음 ② 재시작으로 사라진 차는 같은 `unit_id`로 재투입 ③ MQTT 라이브러리 Paho Java ④ 근무조 seed DAY 06–15 / NIGHT 15–24 (Asia/Seoul), 휴식 각 1시간
+- 상황: 2주차 설계 점검 #1·#3·#4와 D-21(차 1대 단위 투입 지시)·D-23(OEE 테이블)의 세부가 필요했다. spec.md §6, §2 dispatch·launch, §4.
+- 제안 (AI)
+  - `unit_id`를 MES가 정한다 (`U` + 투입 순서 번호). MES 테이블 `vehicle_unit`이 차 1대의 상태(`QUEUED`→`LAUNCHED`→`GOOD`/`NG`)를 갖는다.
+  - dispatch = 다음에 투입할 차 목록(앞 20대). simulator는 이번 기동에 투입한 `unit_id`를 기억해 중복 투입하지 않고, 투입하면 launch 이벤트를 낸다 (unit과 같은 `FetchUnits` handshake).
+  - simulator 재시작은 `sys/connection/simulator` payload에 더한 `boot_id`로 안다. MES는 `boot_id`가 다른 `LAUNCHED` 차를 `QUEUED`로 되돌려 같은 `unit_id`로 다시 투입한다. dispatch에 `boot_id`를 실어, 새 기동은 자기 `boot_id`가 적힌 목록으로만 투입한다 (기동 handshake. mes-api가 멈춘 동안 옛 목록에 남은 완성 차를 다시 만들지 않기 위해, Codex 리뷰 PR #44). 되돌리기 전에 ingest `production_unit`에 결과가 있는지 확인한다. 기동 대기(`SIM_DISPATCH_GRACE_S`)는 없앤다.
+  - mes-api는 MQTT(Paho Java, persistent session, 수동 ack)로 launch·unit·status를 직접 받는다. DB(ingest)를 거치지 않으므로 DB 반영 지연이 투입 수에 영향을 주지 않는다 (점검 #2의 원인 제거).
+  - 비가동 = status의 `DOWN` 진입~이탈 1구간 (재연결로 다시 온 `DOWN`은 구간을 유지). status payload에 `work_order_id`를 더한다.
+  - OEE 시간은 실제 UTC 기준, 기준 사이클은 `SIM_SPEED`로 나눠 실제 시간으로 바꾼다. 반복 `equipment_down` 알람과 건수를 따로 본다.
+  - 작업지시 수량 = 투입 대수. NG 대체 투입 없음. 불량은 NG 차 1대 = `defect` 1행, 사유는 운영자가 분류.
+  - REST API 표(§6), 오류는 RFC 7807, OpenAPI 계약 파일.
+- 이유
+  - ID 하나는 한 번만 투입되고, 재공 판단을 "옛 기동에 투입됐는데 끝나지 않은 차"로 정확히 할 수 있다. 같은 MQTT 연결의 발행 순서 덕분에 옛 기동 이벤트를 새 `online`보다 먼저 받는다 (토픽이 달라도 Mosquitto가 한 구독자에게 받은 순서대로 넘긴다는 전제. MQTT 표준은 같은 토픽 안의 순서만 보장하므로 구현 PR의 Docker 확인으로 검증한다).
+  - 실제 공장의 투입 순서 하달·투입 실적(AVI)·차 단위 추적과 같은 구조라 MES 직무 시연에 맞다.
+- 검토한 대안
+  - MES가 DB(`production_unit`)에서 실적을 읽기: ingest 배치·spool 지연만큼 틀린다 (점검 #2 원인).
+  - 재시작으로 사라진 차에 새 `unit_id`를 주기: 현실에 더 가깝지만 옛 ID와 새 ID를 잇는 관계가 하나 더 생긴다. 같은 ID 재투입으로 단순화했다.
+  - 기동 대기 유지: 시간으로 기다려도 mes-api가 멈춰 있으면 옛 목록으로 투입한다. `boot_id` handshake가 이 경우까지 막는다.
+  - MQTT 라이브러리: Spring Integration MQTT (Paho 위의 추상화, 수동 ack·순서 제어가 덜 직접적), HiveMQ MQTT Client (MQTT 5 지원, 팀에 덜 알려짐).
+  - 비가동을 ingest가 기록: MES 업무 데이터를 수집 모듈이 쓰게 된다.
+  - NG만큼 추가 투입: 계획 수량을 맞추지만 상태 전이·완료 판정이 복잡해진다 → 확장 트랙(수리 라인).
+- 감수한 점
+  - simulator·gateway·mes-api와 payload(dispatch·status·connection, 새 launch)가 함께 바뀐다. DB 볼륨 초기화가 필요하다.
+  - 브로커 재시작 때 mes-api 큐에 남은 메시지는 잃을 수 있다 (`persistence false`). `reconcile` API로 드러낸다.
+  - 옛 기동 unit이 새 online보다 늦게 오면(정상 경로에서는 없음) 1대가 두 번 만들어질 수 있다.
+  - simulator가 재시작할 때 mes-api가 멈춰 있으면, mes-api가 돌아올 때까지 라인이 투입하지 않는다.
+- 확인 방법 (구현 PR): 순수 클래스 단위 테스트(상태 표의 각 행, 중복·순서 바뀐 이벤트, 재시작 되돌리기), Docker: 작업지시 10대 하달 → 생산 중 simulator 재시작 → `vehicle_unit` GOOD+NG = 10, 같은 `unit_id`의 unit 이벤트 1건, `reconcile` 일치. mes-api 재시작 중 생산이 이어져도 실적 일치. ASSY-02 고장·수리 → `downtime` 1행.

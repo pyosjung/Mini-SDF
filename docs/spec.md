@@ -31,17 +31,17 @@
                                                   ↑ 공정 사이 버퍼                     ↑
 ```
 - `[n]`: 설비 사이 버퍼 용량(대). 같은 공정 안은 1, 공정 사이는 5 (`simulator/simulator/config.py`).
-- 설비는 앞 버퍼에서 1대를 꺼내 사이클타임 동안 작업하고, 끝나면 뒤 버퍼에 넣는다. 첫 설비(BODY-01)는 작업지시 대기열에서 투입한다.
+- 설비는 앞 버퍼에서 1대를 꺼내 사이클타임 동안 작업하고, 끝나면 뒤 버퍼에 넣는다. 첫 설비(BODY-01)는 MES가 하달한 투입 순서(§2 dispatch)의 다음 차를 투입한다.
 - 대기(`IDLE`)의 이유 `idle_reason`
   - `STARVED`: 앞 버퍼가 비어 작업할 차가 없음
   - `BLOCKED`: 작업을 끝냈는데 뒤 버퍼가 가득 차 내보내지 못함 (차를 들고 기다림)
   - `NO_ORDER`: 첫 설비가 투입할 작업지시가 없음
 - 고장(`DOWN`): 작업 중인 차를 붙든 채 멈춘다. 그 결과 앞 설비는 `BLOCKED`, 뒤 설비는 `STARVED`로 이어진다. `repair` 후 남은 작업을 이어서 한다.
 - 불량: 각 설비가 작업을 끝낼 때 불량률(열화되면 증가)로 판정한다. 불량인 차는 그 설비에서 라인 밖으로 빠지고 뒤로 가지 않는다.
-- 차 ID `unit_id`: `{boot_id}-{n}` (`boot_id`는 시뮬레이터 기동 시각 `YYYYMMDDHHMMSS`, `n`은 투입 순번). 재시작해도 겹치지 않는다.
+- 차 ID `unit_id`: MES가 정한다 (`U` + 투입 순서 번호 9자리, 예 `U000000153`, D-21). 작업지시 없이 돈 차(아래 `SIM_FREE_RUN`)만 시뮬레이터가 `{boot_id}-{n}`으로 만든다 (`boot_id`는 기동 시각 `YYYYMMDDHHMMSS`, `n`은 투입 순번).
 - 작업지시가 없을 때: `SIM_FREE_RUN=true`(기본값)이면 `work_order_id: null`인 차를 계속 투입한다 (MES 없이 시뮬레이터·PHM 데이터를 만들기 위해).
   `false`이면 `NO_ORDER`로 멈춘다. MES 연동(2주차) 후 compose에서 `false`로 바꾼다.
-- 시뮬레이터 재시작: 라인 안의 차(재공)는 사라진다. 끝나지 않은 차는 실적 이벤트가 오지 않는다 (작업지시 하달의 `remaining`으로 다시 투입, 아래 dispatch 참고).
+- 시뮬레이터 재시작: 라인 안의 차(재공)는 사라진다. 끝나지 않은 차는 실적 이벤트가 오지 않는다. MES가 새 `boot_id`를 보고 그 차들을 투입 순서에 되돌려 같은 `unit_id`로 다시 투입한다 (§6 투입 순서).
 - 기존의 무작위 `IDLE`(자재 결품 흉내)은 없앤다. 대기는 흐름에서만 생긴다.
 - 흐름 계산(버퍼·투입·차 이동)은 `Line` 클래스의 순수 계산으로 두고 MQTT·OPC UA와 분리해 단위 테스트한다.
 
@@ -55,12 +55,13 @@ ISA-95 계층: `msdf`(기업) / `plant1`(사이트) / `{area}`(영역) / `line1`
 | 토픽 | 발행자 (gateway 도입 전 → 지금) | 구독자 (gateway 도입 전 → 지금) | 주기 | QoS | retain | 설명 |
 |---|---|---|---|---|---|---|
 | `msdf/plant1/{area}/line1/{equipment}/telemetry` | simulator → gateway | ingest, (phm, dashboard) | 1초 | 0 | X | 설비 계측값 |
-| `msdf/plant1/{area}/line1/{equipment}/status` | simulator → gateway | (dashboard) | 상태·대기 이유 변경 시 | 1 | O | 현재 상태 |
-| `msdf/plant1/{area}/line1/{equipment}/unit` | simulator → gateway | ingest | 차가 라인을 떠날 때 | 1 | X | 대 단위 실적 이벤트 (완성·불량) |
+| `msdf/plant1/{area}/line1/{equipment}/status` | simulator → gateway | mes-api, (dashboard) | 상태·대기 이유 변경 시 | 1 | O | 현재 상태 |
+| `msdf/plant1/{area}/line1/{equipment}/unit` | simulator → gateway | ingest, mes-api | 차가 라인을 떠날 때 | 1 | X | 대 단위 실적 이벤트 (완성·불량) |
+| `msdf/plant1/body/line1/BODY-01/launch` | gateway | mes-api | 차를 투입할 때 | 1 | X | 투입 보고 (D-21) |
 | `msdf/plant1/{area}/line1/{equipment}/cmd` | 운영자 CLI | simulator → gateway | 이벤트 | 1 | X | 고장 주입·수리 명령 |
 | `msdf/plant1/{area}/line1/{equipment}/alarm` | ingest | (dashboard) | 이벤트 | 1 | X | Rule 알람 |
-| `msdf/plant1/mes/dispatch` | 운영자 CLI → mes-api(2주차) | simulator → gateway | 변경 시 | 1 | O | 작업지시 하달 (투입 대기열 전체) |
-| `msdf/plant1/sys/connection/{client_id}` | 각 클라이언트 (끊김 시 브로커가 LWT로) | ingest, (dashboard) | 연결·종료 시 | 1 | O | 연결 상태 |
+| `msdf/plant1/mes/dispatch` | 운영자 CLI → mes-api(2주차) | simulator → gateway | 변경 시 | 1 | O | 투입 순서 하달 (다음에 투입할 차 목록, D-21) |
+| `msdf/plant1/sys/connection/{client_id}` | 각 클라이언트 (끊김 시 브로커가 LWT로) | ingest, mes-api(`simulator`), (dashboard) | 연결·종료 시 | 1 | O | 연결 상태 |
 
 - 구독 와일드카드 예: 모든 계측 `msdf/plant1/+/line1/+/telemetry`, 모든 알람 `msdf/plant1/+/line1/+/alarm`.
 - gateway 도입 후: OPC UA 서버(시뮬레이터)가 `ts`·`seq`·`unit_id`를 만들고 gateway는 값을 바꾸지 않고 전달한다. `cmd`·`dispatch`는 gateway가 받아 OPC UA로 설비에 쓴다.
@@ -95,8 +96,9 @@ ISA-95 계층: `msdf`(기업) / `plant1`(사이트) / `{area}`(영역) / `line1`
 
 ### status payload
 ```json
-{"ts": "...", "equipment": "ASSY-02", "status": "IDLE", "idle_reason": "BLOCKED"}
+{"ts": "...", "equipment": "ASSY-02", "status": "DOWN", "idle_reason": null, "work_order_id": 17}
 ```
+- `work_order_id`: 그 순간 설비에 있는 차의 작업지시 (telemetry와 같은 값). MES가 비가동을 작업지시에 연결할 때 쓴다 (§6). 발행 조건은 그대로 (`status`·`idle_reason`이 바뀔 때).
 
 ### unit payload (대 단위 실적 이벤트, D-14)
 차 1대가 라인을 떠날 때 한 번 발행한다: 마지막 설비(ASSY-03)를 양품으로 나오면 `GOOD`, 어느 설비에서든 불량으로 빠지면 `NG`.
@@ -105,7 +107,14 @@ ISA-95 계층: `msdf`(기업) / `plant1`(사이트) / `{area}`(영역) / `line1`
  "equipment": "PAINT-02", "result": "NG"}
 ```
 - 발행 토픽의 `{equipment}`는 차가 떠난 설비(GOOD이면 ASSY-03, NG이면 불량 판정 설비)다.
-- `unit_id`는 차마다 한 번만 나온다. ingest는 `unit_id` 고유 인덱스로 중복을 무시한다.
+- `unit_id`는 차마다 한 번만 나온다. ingest는 `unit_id` 고유 인덱스로 중복을 무시한다. mes-api도 같은 이벤트를 받아 차 상태를 바꾼다 (§6, 같은 `unit_id`를 두 번 받아도 결과가 같다).
+
+### launch payload (투입 보고, D-21)
+첫 설비가 차를 투입할 때 한 번 나온다. unit과 같은 handshake(`FetchUnits`)로 전달돼 simulator가 살아 있는 동안 잃지 않는다.
+```json
+{"ts": "...", "unit_id": "U000000153", "work_order_id": 17, "vehicle_model": "AVANTE", "equipment": "BODY-01", "boot_id": "20261210090000"}
+```
+- 작업지시 없이 돈 차(`SIM_FREE_RUN`)는 launch를 내지 않는다.
 - 한계: QoS 1이어도 ingest가 꺼져 있는 동안의 이벤트는 받지 못한다 (D-7, persistent session 없음). 그때는 설비별 `good_total`·`ng_total` 차분과 비교해 빠진 수를 알 수 있다.
 
 ### cmd payload
@@ -118,27 +127,28 @@ ISA-95 계층: `msdf`(기업) / `plant1`(사이트) / `{area}`(영역) / `line1`
 `repair`는 설비를 정상 상태(`RUN`, 열화 0)로 되돌린다.
 CLI는 그대로 `python -m simulator.control fault ASSY-02`이고, 설비 코드로 토픽을 찾는다.
 
-### dispatch payload (작업지시 하달, D-14)
-MES가 라인에 내린 투입 대기열 **전체**를 retained로 발행한다 (명령이 아니라 상태). 순서가 투입 순서다.
+### dispatch payload (투입 순서 하달, D-21)
+MES가 **다음에 투입할 차 목록**을 retained로 발행한다 (명령이 아니라 상태). 순서가 투입 순서다.
 ```json
-{"ts": "...", "orders": [
-  {"work_order_id": 17, "vehicle_model": "AVANTE", "quantity": 100, "remaining": 63},
-  {"work_order_id": 18, "vehicle_model": "SONATA", "quantity": 50, "remaining": 50}
+{"ts": "...", "boot_id": "20261210090000", "units": [
+  {"unit_id": "U000000153", "work_order_id": 17, "vehicle_model": "AVANTE"},
+  {"unit_id": "U000000154", "work_order_id": 17, "vehicle_model": "AVANTE"}
 ]}
 ```
-- `remaining`: MES 기준 아직 실적(`unit` 이벤트)이 없는 대수 = `quantity` − (GOOD + NG).
-- 시뮬레이터는 처음 보는 `work_order_id`면 `remaining`대를 투입 목록에 넣는다. 이미 아는 작업지시는 `remaining`을 무시하고 자기가 투입한 수를 따른다 (라인 안 재공을 두 번 투입하지 않기 위해).
-  MQTT만 끊겼다 다시 붙어 retained를 다시 받는 경우도 프로세스가 살아 있으면 재공이 그대로이므로 같은 규칙을 따른다.
-- 목록에서 빠진 작업지시는 더 투입하지 않는다 (취소·보류). 이미 라인 안에 있는 차는 끝까지 간다.
-- 같은 내용을 여러 번 받아도 결과가 같다 (상태 발행이라 중복·재전송에 안전).
-- **기동 대기 (프로세스 시작 직후)**: 시뮬레이터는 기동 후 `SIM_DISPATCH_GRACE_S`(기본 10초, 실제 시간. gateway 도입 전 5초) 동안 **투입하지 않고**,
-  그동안 받은 dispatch 중 **마지막 것**으로 대기열을 만든다 (그 사이에 온 dispatch는 앞의 것을 통째로 바꾼다. "이미 아는 작업지시" 규칙은 대기가 끝난 뒤부터 적용).
-  - 이유: 기동 직후 먼저 받는 retained dispatch는 오래됐을 수 있다. MES는 `sys/connection/simulator`(gateway 도입 후에는 gateway가 대신 발행, 아래 connection 절)의 `online: true`를 받으면 dispatch를 최신 값으로 다시 발행하므로,
-    대기 중에 최신 값이 도착하면 그것이 오래된 값을 대신한다. 재공은 재시작으로 사라졌으므로 최신 `remaining`만큼 투입하면 정확하다.
-  - 예: 100대 중 60대 실적, retained는 `remaining: 100`, MES 재발행은 `remaining: 40` → 대기가 끝나면 40대만 투입.
-  - 한계: 대기 시간 안에 MES가 다시 발행하지 못하면(MES 정지 등) retained 값으로 투입해 초과 투입될 수 있다. 초과된 차도 실적에 들어가고 MES가 초과 수량으로 보여 준다.
-  - `SIM_FREE_RUN`의 작업지시 없는 투입도 대기가 끝난 뒤 시작한다.
-- 2주차 전까지는 CLI로 발행한다: `python -m simulator.control dispatch 17 AVANTE 100` (대기열 끝에 추가), `python -m simulator.control dispatch --clear`.
+- `boot_id`: MES가 이 목록을 만들 때 기준으로 삼은 simulator 기동 (MES가 그 기동의 `online`까지 처리하고 재공을 되돌린 뒤라는 뜻). 아직 simulator를 본 적이 없으면 null.
+- 목록은 MES의 투입 대기(`QUEUED`) 차를 순서대로 앞에서 `MES_SEQUENCE_WINDOW`(기본 20)대까지 담는다. 실제 공장의 투입 순서(sequence) 하달처럼 앞의 몇십 대만 내려보낸다.
+- 시뮬레이터는 첫 설비가 비면 목록에서 **이번 기동에 아직 투입하지 않은** 첫 차를 투입하고 launch를 낸다. 이번 기동에 투입한 `unit_id`를 기억해 같은 차를 두 번 넣지 않는다.
+  그래서 MES가 launch를 반영하기 전의 옛 목록을 다시 받아도(재전송·MQTT 재연결) 중복 투입이 없다.
+- 목록이 통째로 바뀐다. 목록에서 빠진 차는 투입하지 않는다 (취소). 이미 라인 안에 있는 차는 끝까지 간다.
+- 같은 내용을 여러 번 받아도 결과가 같다.
+- 목록에 투입할 차가 없으면 `NO_ORDER`로 멈춘다 (`SIM_FREE_RUN=true`면 작업지시 없는 차를 투입. MES와 함께 돌릴 때는 compose에서 `false`).
+- **재시작 (기동 handshake)**: 새 기동은 기억한 `unit_id`가 없으므로, dispatch의 `boot_id`가 **자기 `BootId`와 같을 때만** 그 목록으로 투입한다. 다른 `boot_id`(옛 retained, gateway가 기억한 옛 목록)는 받기만 하고 투입하지 않는다 (`NO_ORDER`).
+  - 이유: mes-api가 멈췄거나 DB 장애로 launch 처리가 밀린 동안에는 옛 목록에 이미 투입·완료된 차가 남아 있을 수 있다. 그 목록으로 투입하면 완성된 차를 다시 만든다 (Codex 리뷰, PR #44).
+    MES는 옛 기동의 이벤트를 모두 처리하고 새 기동의 `online`을 받아 재공을 되돌린 뒤 그 `boot_id`로 dispatch를 내므로, 그 목록에는 투입 안 된 차와 재시작으로 사라진 재공만 있다.
+  - mes-api가 꺼져 있으면 새 기동은 투입하지 않고 기다린다 (실제 라인도 MES 투입 순서 없이 투입하지 않는다). `SIM_FREE_RUN=true`의 작업지시 없는 투입은 이 조건과 상관없다.
+  - 같은 기동 안(gateway·MQTT 재연결, mes-api 재시작)에서는 이번 기동에 투입한 `unit_id`를 기억하므로 `boot_id`가 같은 옛 목록을 받아도 중복 투입이 없다.
+  - 기동 대기(`SIM_DISPATCH_GRACE_S`)는 없앤다 (이 handshake가 대신한다).
+- 2주차 전까지 쓰던 CLI 하달(`simulator.control dispatch`)과 작업지시별 `remaining` 형식은 없앤다. 하달은 mes-api API로만 한다 (CLI 작업지시 ID와 MES ID가 섞이지 않게, 점검 #4).
 
 ### alarm payload
 ```json
@@ -148,9 +158,9 @@ MES가 라인에 내린 투입 대기열 **전체**를 retained로 발행한다 
 
 ### connection payload
 ```json
-{"client": "simulator", "online": true, "ts": "..."}
+{"client": "simulator", "online": true, "ts": "...", "boot_id": "20261210090000"}
 ```
-QoS 1, retain. 연결되면 클라이언트가 `online: true`를 발행하고, 정상 종료할 때 `online: false`를 발행한다.
+QoS 1, retain. `boot_id`는 `simulator`의 `online: true`에만 있다 (gateway가 OPC UA `BootId`를 읽어 넣는다. MES가 재시작을 아는 데 쓴다, §6). 연결되면 클라이언트가 `online: true`를 발행하고, 정상 종료할 때 `online: false`를 발행한다.
 비정상으로 끊기면 브로커가 미리 등록된 Last Will(`online: false`)을 대신 발행한다.
 - LWT는 접속할 때 미리 맡겨 두므로 그 `ts`는 **접속 시각**이다 (끊긴 시각이 아님). 끊긴 시각은 받는 쪽(ingest)이 받은 시각으로 기록한다.
 - gateway 도입 후 `sys/connection/simulator`는 simulator가 아니라 gateway가 발행한다 (simulator는 MQTT에 붙지 않는다). 뜻은 "gateway가 simulator OPC UA 서버에 연결돼 있는가"다. 아래 절 참고.
@@ -216,11 +226,11 @@ Objects
 |---|---|---|---|
 | `telemetry` | OPC UA → MQTT | 설비 변수 | 각 설비 `Seq`를 구독(바뀔 때 알림) → 알림이 온 설비의 변수를 Read 한 번으로 읽어 payload를 만든다 |
 | `status` | OPC UA → MQTT | `Status`·`IdleReason` | telemetry로 읽은 값에서 설비별 직전 발행값과 (`status`, `idle_reason`)이 다를 때 발행 (지금 simulator와 같은 규칙). `ts`는 그 telemetry의 `ts` |
-| `unit` | OPC UA → MQTT | `UnitSeq` 구독 + `FetchUnits` | 아래 "unit 전달" |
+| `unit`, `launch` | OPC UA → MQTT | `UnitSeq` 구독 + `FetchUnits` | 아래 "unit 전달" |
 | `cmd` | MQTT → OPC UA | `InjectFault()` / `Repair()` | 받은 순서대로 호출 |
 | `dispatch` | MQTT → OPC UA | `ApplyDispatch(원문)` | 마지막 것만 기억해 호출 |
 | `sys/connection/gateway` | gateway 자신 | - | gateway의 MQTT 연결 (LWT, 기존 connection 규칙) |
-| `sys/connection/simulator` | gateway가 대신 | OPC UA 세션 | 세션이 열리면 `online: true`, 끊긴 것을 알거나 gateway가 정상 종료하면 `online: false`. MQTT에 다시 연결될 때마다 지금 세션 상태를 다시 발행한다 |
+| `sys/connection/simulator` | gateway가 대신 | OPC UA 세션 | 세션이 열리면 `online: true`(`boot_id` 포함), 끊긴 것을 알거나 gateway가 정상 종료하면 `online: false`. MQTT에 다시 연결될 때마다 지금 세션 상태를 다시 발행한다 |
 
 - telemetry
   - 구독 publishing interval 200 ms, `Seq`의 sampling interval 0(바뀔 때마다).
@@ -230,20 +240,21 @@ Objects
   - QoS 0. MQTT가 끊겨 있는 동안의 telemetry는 버린다 (지금과 같다).
 - unit 전달 (simulator가 살아 있는 동안은 잃지 않는다)
   - simulator는 unit 이벤트가 생길 때마다 `UnitSeq`를 1 올리고, 최근 `SIM_UNIT_BUFFER`(기본 1000)건을 메모리에 둔다 (속도 10배에서 약 1.5시간분).
-  - `FetchUnits(After)`: 순번이 `After`보다 큰 이벤트를 오래된 순으로 최대 100건, JSON 배열 문자열로 돌려준다. 원소는 unit payload에 `unit_seq`를 더한 것이다.
-    gateway는 `unit_seq`를 빼고 unit payload 그대로 발행한다 (QoS 1).
+  - `FetchUnits(After)`: 순번이 `After`보다 큰 이벤트를 오래된 순으로 최대 100건, JSON 배열 문자열로 돌려준다. 원소는 unit 또는 launch payload에 `unit_seq`와 `kind`(`unit`/`launch`)를 더한 것이다.
+    gateway는 `unit_seq`·`kind`를 빼고 `kind`에 맞는 토픽으로 그대로 발행한다 (QoS 1). launch와 unit이 같은 순번 체계를 쓰므로 한 차의 launch가 항상 unit보다 먼저 나간다.
   - gateway는 브로커가 받았다고 확인(QoS 1 PUBACK)한 이벤트까지만 자기 위치 `acked`를 올리고, 빈 배열이 올 때까지 다시 부른다.
     부르는 때: `UnitSeq` 변경 알림, OPC UA 세션이 열린 직후, MQTT가 다시 연결된 직후.
   - `After + 1`이 버퍼의 가장 오래된 순번보다 작으면 그만큼은 버퍼에서 밀려나 잃은 것이다. gateway가 잃은 수를 경고 로그로 남긴다.
   - 중복: gateway가 재시작했거나 PUBACK 전에 끊기면 같은 이벤트를 다시 보낼 수 있다. ingest가 `unit_id` 고유 인덱스로 무시한다 (최소 한 번 전달).
-  - simulator 재시작은 `BootId`가 바뀐 것으로 안다. 그러면 `acked`를 0으로 되돌린다. 재시작 전에 보내지 못한 이벤트는 재공과 함께 사라진다 (dispatch의 `remaining`으로 다시 투입).
+  - simulator 재시작은 `BootId`가 바뀐 것으로 안다. 그러면 `acked`를 0으로 되돌린다. 재시작 전에 보내지 못한 이벤트는 재공과 함께 사라진다 (MES가 그 차를 다시 투입 순서에 넣는다, §6).
 - cmd: OPC UA가 끊겨 있으면 쌓지 않고 버리고 경고 로그를 남긴다 (늦게 도착한 고장 주입이 나중에 실행되지 않게). 모르는 설비·명령도 로그만 남긴다.
 - dispatch: gateway는 마지막으로 받은 payload를 원문 그대로 기억하고 `ApplyDispatch`로 넘긴다. OPC UA 세션이 새로 열릴 때마다 기억한 것을 다시 넘긴다.
   MQTT를 다시 구독했는데 retained dispatch가 오지 않아도(브로커 재시작으로 사라짐) 기억한 것을 지우지 않는다. 대기열을 비우는 것은 `orders`가 빈 dispatch를 받았을 때뿐이다.
-  끊긴 동안 여러 번 받으면 마지막 것만 넘긴다 (상태 발행이므로). 해석·기동 대기·"이미 아는 작업지시" 규칙은 simulator가 dispatch 절 그대로 따른다.
-  gateway만 다시 붙는 경우는 dispatch 절의 "MQTT만 끊겼다 다시 붙는 경우"와 같다 (simulator 프로세스가 살아 있어 재공이 그대로).
-- connection과 MES 재발행 (D-14 기동 대기)
-  - MES는 `sys/connection/simulator`의 `online: true`를 받으면 dispatch를 다시 발행한다 (2주차). gateway만 다시 붙어도 발행되지만 dispatch는 상태라 중복에 안전하다.
+  끊긴 동안 여러 번 받으면 마지막 것만 넘긴다 (상태 발행이므로). 해석과 "이번 기동에 투입한 차" 규칙은 simulator가 dispatch 절 그대로 따른다.
+  gateway만 다시 붙는 경우 simulator 프로세스가 살아 있어 이번 기동에 투입한 차를 기억하므로, 옛 목록을 다시 받아도 중복 투입이 없다.
+- connection과 MES 재발행
+  - MES는 `sys/connection/simulator`의 `online: true`를 받으면 (`boot_id`가 바뀌었으면 재공을 되돌린 뒤) dispatch를 다시 발행한다 (§6). gateway만 다시 붙어도 발행되지만 dispatch는 상태라 중복에 안전하다.
+  - 순서: gateway는 새 `BootId`를 알면 기억한 dispatch를 넘기고 `online`을 발행한다. 그 전에 옛 기동의 unit·launch는 이미 발행했거나 사라졌다. 같은 MQTT 연결로 차례로 발행하므로 MES는 옛 기동의 이벤트를 `online`보다 먼저 받는다 (MQTT 표준은 같은 토픽 안의 순서만 보장한다. 토픽이 달라도 Mosquitto가 받은 순서대로 넘기는지 구현 PR의 Docker 확인으로 검증한다. 어긋날 때의 처리는 §6 한계).
   - gateway가 비정상 종료하면 `sys/connection/simulator`는 마지막 값으로 남는다. `sys/connection/gateway`가 `online: false`이면 simulator 상태는 "알 수 없음"으로 본다.
 - 동시성: gateway는 asyncio로 OPC UA를 다루고 MQTT는 paho(별도 스레드)를 쓴다. paho 콜백은 받은 메시지를 asyncio 큐로 넘기기만 한다.
 - 순수 로직과 I/O 분리: 읽은 값 → telemetry·status payload 변환, `seq` 중복 판정, `acked`·`BootId` 처리, simulator의 unit 버퍼(`FetchUnits` 계산)는 순수 함수/클래스로 두고 단위 테스트한다.
@@ -254,12 +265,11 @@ Objects
 
 | 상황 | gateway 동작 | 데이터 |
 |---|---|---|
-| simulator 재시작 | 세션 끊김 → `simulator` offline → 재연결 → 새 `BootId`이므로 설비별 `seq` 기준·`acked`·직전 status를 지운다 → 기억한 dispatch를 넘기고 `simulator` online → MES가 최신 dispatch를 다시 발행 → 기동 대기 안에 도착 | 재공·보내지 못한 unit은 사라진다. `seq`는 1부터 (ingest가 재시작으로 인식) |
+| simulator 재시작 | 세션 끊김 → `simulator` offline → 재연결 → 새 `BootId`이므로 설비별 `seq` 기준·`acked`·직전 status를 지운다 → 기억한 dispatch를 넘기고 `simulator` online(`boot_id`) → MES가 재공을 되돌리고 dispatch를 다시 발행 | 재공·보내지 못한 unit·launch는 사라진다. `seq`는 1부터 (ingest가 재시작으로 인식) |
 | gateway 재시작 | simulator는 계속 생산한다 | 꺼진 동안 telemetry는 빈다 (ingest seq 누락 경고). status는 다시 켜질 때 모두 다시 발행(retain). unit은 버퍼 안이면 `FetchUnits(0)`으로 되찾는다 (중복은 ingest가 무시). dispatch는 retained로 다시 받아 넘긴다 |
 | OPC UA 연결만 끊김 | `simulator` offline → 재연결. `BootId`가 같으면 기준을 유지한다 | telemetry 빈 구간, unit은 되찾는다 |
 | MQTT 끊김 (브로커 재시작 포함) | paho가 다시 연결. `acked`는 올리지 않는다. 다시 연결되면 `sys/connection/gateway`·`sys/connection/simulator`(지금 OPC UA 세션 상태)를 다시 발행하고, 직전 status를 지워 다음 telemetry에서 8대 status를 모두 다시 발행한다 | telemetry는 버린다. unit은 재연결 후 다시 가져와 보낸다. 브로커가 재시작했으면(`persistence false`) retained status·connection·dispatch가 사라지는데, status·connection은 위처럼 gateway가 복원하고, dispatch는 `simulator` online을 받은 MES가 다시 발행한다 (Codex 리뷰로 보강, PR #31) |
 
-- 기동 대기 `SIM_DISPATCH_GRACE_S` 기본값을 5초에서 10초로 늘린다: simulator 기동 → gateway 재연결(최대 1초 간격) → 기억한 dispatch 전달 → `online` → MES 재발행 → 전달이 모두 대기 안에 끝나야 한다. 구현 PR의 Docker 확인에서 실제 걸린 시간을 잰다.
 - 한계: simulator 버퍼(1000건)를 넘게 gateway가 꺼져 있으면 unit 이벤트를 잃는다 (설비 `good_total`·`ng_total` 차분으로 빠진 수를 안다). gateway가 꺼져 있는 동안 cmd는 전달되지 않는다.
 
 ## 3. Rule 알람 (ingest)
@@ -301,9 +311,24 @@ PHM(3주차)의 목표는 **이 Rule 알람보다 먼저** 이상을 감지하�
 - 실적: `production_unit` (UNS 전환 때 추가) — `unit` 이벤트 1건 = 1행
   - 컬럼: `ts`, `unit_id TEXT` (고유), `work_order_id BIGINT` (FK 없음), `vehicle_model TEXT`, `equipment_code`, `result` (`GOOD`/`NG`)
   - 작업지시별 실적 = `work_order_id`로 묶은 `result`별 개수. 집계·상태 전이 규칙은 2주차 MES 설계에서 정한다.
-- MES(2주차): `production_plan`, `work_order`, `defect`, `downtime`
-  - `work_order`는 공정별이 아니라 **라인 단위**로 바꾼다 (`process_code` 삭제). 차 1대가 모든 공정을 거치므로 작업지시 1건이 라인 전체를 지난다 (D-14).
-- 스키마가 바뀌므로 로컬 DB 볼륨을 한 번 초기화한다 (`docker compose down -v`).
+  - 작업지시별 실적은 mes-api의 `vehicle_unit`이 원본이다 (§6). `production_unit`은 ingest가 받은 이벤트 그대로의 기록이다 (분석·대조용).
+- MES(2주차, §6): 아래 표. 바뀌는 것은 **굵게**.
+
+| 테이블 | 컬럼 | 비고 |
+|---|---|---|
+| `production_plan` | `id`, `plan_date`, `vehicle_model`, `quantity`, `created_at` | 그대로 |
+| `work_order` | `id`, `plan_id`, `quantity`, `status`, `created_at`, `released_at`, `completed_at` | **`process_code` 삭제** (라인 단위, D-14). **`status`에 `CANCELLED` 추가**. 차종은 계획을 따른다 |
+| **`vehicle_unit`** | `unit_id TEXT PK`, `seq_no BIGINT UNIQUE`, `work_order_id FK`, `vehicle_model`, `status`, `launched_at`, `launched_boot_id`, `completed_at`, `completed_equipment`, `relaunch_count` | 새로. 차 1대 = 1행. 투입 순서 하달의 원본 (D-21) |
+| `defect` | `id`, `ts`, `equipment_code`, `work_order_id`, **`unit_id TEXT UNIQUE`**, `defect_code`, `quantity`, `note` | NG 차 1대 = 1행. **`defect_code` 기본값 `UNCLASSIFIED`** |
+| `downtime` | `id`, `equipment_code`, `started_at`, `ended_at`, **`work_order_id`**, `reason_code` **FK → `loss_reason`**, **`end_estimated BOOL`**, `note` | **설비당 열린 구간(`ended_at` null)은 하나** (부분 고유 인덱스) |
+| **`line_state`** | `line_code PK`, `sim_boot_id`, `updated_at` | 새로. mes-api가 마지막으로 처리한 simulator 기동 (`line1` 1행). mes-api가 재시작해도 dispatch `boot_id`를 이어 쓴다 |
+| **`loss_reason`** | `code PK`, `name`, `category` | 새로 (D-23). `category`: `PLANNED`(계획 정지) / `BREAKDOWN` / `SETUP` / `WAIT`(대기·소정지) / `SPEED` / `DEFECT` / `STARTUP` |
+| **`shift`** | `code PK`, `name`, `start_local TIME`, `end_local TIME`, `tz TEXT` | 새로 (D-23). 근무조. 공장 현지 시각으로 정의하고 계산할 때 UTC로 바꾼다 (기본 `Asia/Seoul`) |
+| **`shift_break`** | `id`, `shift_code FK`, `start_local`, `end_local`, `reason_code FK` | 새로. 매일 반복되는 휴식 (계획 정지) |
+| **`planned_stop`** | `id`, `equipment_code` (null이면 라인 전체), `started_at`, `ended_at`, `reason_code FK`, `note` | 새로. 날짜가 정해진 계획 정지 (예방정비 등) |
+
+- 스키마가 바뀌므로 로컬 DB 볼륨을 한 번 초기화한다 (`docker compose down -v`). 2주차 전 CLI로 만든 실적도 이때 지워진다 (점검 #4).
+- 스키마는 지금처럼 `db/init/`에 둔다 (컨테이너 최초 기동 시 실행). 버전별 마이그레이션 도구(Flyway)는 확장 트랙.
 
 ## 5. 모듈 소유
 
@@ -314,7 +339,93 @@ PHM(3주차)의 목표는 **이 Rule 알람보다 먼저** 이상을 감지하�
 | 라인 시뮬레이터 | `simulator/` | 1주차 완료, UNS 토픽·라인 흐름(버퍼·대기 이유·`unit` 이벤트)·작업지시 하달(dispatch·기동 대기·CLI) 구현. OPC UA 서버로 전환(주소 공간·메서드·unit 버퍼, MQTT 직접 연결 제거, 기동 대기 10초) |
 | OPC UA 게이트웨이 | `gateway/` | 구현 (§2 "OPC UA 연결과 gateway", D-20): telemetry·status·unit(최소 한 번)·cmd·dispatch 전달, connection 2종, 1초 재연결, `BootId`로 재시작 인식 |
 | 수집·Rule 엔진 | `ingest/` | 1주차 완료, spool·seq 누락 감지·LWT, UNS 구독·설비별 알람 토픽·`idle_reason`·`work_order_id` 저장·`unit` → `production_unit` 저장 구현 |
-| MES API | `mes-api/` | 2주차 |
+| MES API | `mes-api/` | 2주차. 설계(§6, D-21·D-23·D-25)만 됨 |
 | 대시보드 | `dashboard/` | 3주차 |
 | PHM | `phm/` | 3주차 |
 | SD Brain-lite | `brain/` | 4주차 |
+
+## 6. MES (mes-api, 2주차)
+
+Java 21 + Spring Boot 3. DB는 위 §4 테이블을 쓰고, MQTT로 투입 순서를 하달하고 투입·실적·상태를 받는다.
+
+### MQTT 연결
+- 라이브러리: Eclipse Paho Java (`org.eclipse.paho.client.mqttv3`). 클라이언트 ID `mes-api`, **persistent session**(`cleanSession=false`), 구독 QoS 1.
+  mes-api가 잠깐 꺼져도 브로커가 그동안의 launch·unit·status를 보관했다가 넘긴다 (브로커 재시작 시는 사라짐, 아래 장애 표).
+- 구독: `msdf/plant1/+/line1/+/unit`, `msdf/plant1/body/line1/BODY-01/launch`, `msdf/plant1/+/line1/+/status`, `msdf/plant1/sys/connection/simulator`.
+- 발행: `msdf/plant1/mes/dispatch`(QoS 1, retain), `msdf/plant1/sys/connection/mes-api`(connection 규칙, LWT).
+- 받은 메시지는 **한 스레드에서 받은 순서대로** 처리한다 (같은 연결로 온 이벤트의 순서를 지키기 위해). 처리마다 DB 트랜잭션 하나.
+
+### 투입 순서와 차 상태 (D-21)
+`vehicle_unit.status`: `QUEUED`(투입 대기) → `LAUNCHED`(라인 안) → `GOOD` / `NG` (끝). `QUEUED` → `CANCELLED`(작업지시 취소).
+
+| 받은 것 | 처리 |
+|---|---|
+| 작업지시 하달 (API `release`) | 작업지시 수량만큼 `vehicle_unit`을 `QUEUED`로 만든다. `seq_no`는 전역 순서(마지막 + 1), `unit_id = "U" + seq_no 9자리`. 작업지시 `RELEASED`. dispatch 다시 발행 |
+| launch | 그 차를 `LAUNCHED`, `launched_at`, `launched_boot_id = payload.boot_id`. `CANCELLED`인 차도 실제로 투입됐으므로 `LAUNCHED`로 바꾼다. 작업지시가 `RELEASED`면 `IN_PROGRESS`로 (이미 `CANCELLED`면 그대로). dispatch 다시 발행. 이미 끝난(`GOOD`/`NG`) 차면 무시하고 경고 로그 |
+| unit | 그 차를 `GOOD`/`NG`, `completed_at`, `completed_equipment`. `NG`면 `defect` 1행(`UNCLASSIFIED`). 이미 끝난 차면 무시 (중복). `QUEUED`·`CANCELLED`인 차의 unit(launch를 놓쳤거나 취소와 엇갈린 경우)도 실적으로 받는다. 작업지시가 끝 상태가 아니면(`RELEASED`·`IN_PROGRESS`) `IN_PROGRESS`로 하고, 차가 모두 끝나면 `DONE` (`CANCELLED`면 그대로). launch를 놓쳐도 작업지시가 완료된다 (Codex 리뷰 PR #44). `QUEUED`였던 차면 dispatch 다시 발행 |
+| `simulator` online | `boot_id`가 다른 `LAUNCHED` 차마다: ingest의 `production_unit`에 그 `unit_id`가 있으면 unit을 받은 것과 같이 처리한다 (MES가 unit 이벤트를 놓친 경우, 작업지시 전이 포함). 없으면 `QUEUED`로 되돌리고 `relaunch_count + 1` (재시작으로 사라진 재공). 그 `boot_id`를 현재 기동으로 기억하고 dispatch를 `boot_id`와 함께 다시 발행. 열린 `downtime`은 online `ts`로 닫는다(`end_estimated`) |
+| MES에 없는 `unit_id` (작업지시 없이 돈 차) | 무시 |
+
+- dispatch 목록 = `QUEUED` 차를 `relaunch_count > 0`인 것 먼저, 그다음 `seq_no` 순으로 앞에서 `MES_SEQUENCE_WINDOW`대.
+- 다시 발행하는 때: **`QUEUED` 차 목록이 바뀐 처리마다** (release·cancel, launch, `QUEUED` 차의 unit(launch를 놓친 경우), 재공 되돌리기), 그리고 `simulator` online, mes-api 기동 직후. 한 메시지 처리가 끝나고 트랜잭션이 커밋된 뒤 한 번 발행한다 (Codex 리뷰 PR #44: launch를 놓친 차를 unit으로 끝낼 때 목록을 갱신하지 않으면 라인이 멈춘다). `boot_id`는 `line_state.sim_boot_id`를 쓴다 (online 처리와 같은 트랜잭션에서 바꾼다).
+- 작업지시 수량은 **투입 대수**다. `NG` 차를 대신할 차를 자동으로 더 투입하지 않는다 (양품 부족은 실적에 그대로 보인다). 실제 공장의 수리(재작업) 라인은 확장 트랙.
+- 상태·순서 계산(위 표)은 I/O 없는 순수 클래스로 두고 단위 테스트한다.
+
+### 작업지시 상태
+`PLANNED`(생성) → `RELEASED`(하달) → `IN_PROGRESS`(첫 투입) → `DONE`(모든 차가 `GOOD`/`NG`/`CANCELLED`).
+`PLANNED`·`RELEASED`·`IN_PROGRESS`에서 `CANCELLED` 가능: `QUEUED` 차만 `CANCELLED`가 되고, 이미 라인 안의 차는 끝까지 간다 (끝나면 `CANCELLED` 유지, 실적은 남는다).
+`CANCELLED`·`DONE`은 끝 상태다. 늦게 온 launch·unit은 차 상태와 실적에는 반영하지만 작업지시 상태는 바꾸지 않는다 (취소 직후 이미 투입된 차가 있을 수 있다, Codex 리뷰 PR #44).
+
+### 실적·불량 집계
+- 작업지시별: `quantity`, `queued`, `wip`(`LAUNCHED`), `good`, `ng`, `cancelled`, 진척률 = (`good` + `ng`) / `quantity`, 양품률 = `good` / (`good` + `ng`).
+- 불량: `defect`가 NG 차 1대당 1행이다. 설비(불량 판정 설비)·작업지시로 묶어 센다. 운영자가 API로 `defect_code`를 분류한다 (시뮬레이터는 사유를 만들지 않는다).
+- `production_unit`(ingest)과 `vehicle_unit`의 `GOOD`/`NG` 수가 다르면 어느 한쪽이 이벤트를 놓친 것이다. 대조 조회 API를 둔다.
+
+### 비가동 (downtime)
+- 원천: status 메시지. 설비가 `DOWN`이 되면 `downtime` 행을 연다(`started_at` = status `ts`, `work_order_id` = status의 `work_order_id`). `DOWN`이 아닌 status를 받으면 `ended_at` = 그 `ts`로 닫는다.
+- 고장 1번 = 1구간이다. 60초마다 반복되는 `equipment_down` 알람(§3 cooldown)은 알람 이력이고 비가동 건수가 아니다. 대시보드는 둘을 따로 보여 준다.
+- `reason_code` 기본값 `BREAKDOWN_UNCLASSIFIED`(category `BREAKDOWN`). 운영자가 API로 바꾼다.
+- 열린 구간이 있는 설비의 `DOWN` status를 다시 받으면(gateway·MQTT 재연결로 다시 발행된 것) 구간을 그대로 둔다. 고장 1번이 여러 구간으로 나뉘지 않는다 (Codex 리뷰, PR #44).
+- 관측하지 못한 끝: simulator가 재시작하면(새 `boot_id` online) 열린 구간을 online `ts`로 닫고 `end_estimated = true` (재시작으로 고장도 사라진다).
+  gateway가 끊긴 사이에 수리됐다면 다시 연결된 뒤의 비-`DOWN` status `ts`로 닫으므로 끝이 실제보다 늦을 수 있다 (한계).
+- `IDLE`(대기)은 `downtime`에 넣지 않는다. 대기 시간은 OEE 계산 때 telemetry의 `status`·`idle_reason`으로 센다 (3주차).
+
+### OEE (D-23, 계산은 3주차)
+ISO 22400-2의 정의를 따른다. 2주차에는 테이블(§4)과 기준 데이터만 넣는다.
+- 계획 가동 시간(PBT) = 근무조 시간(`shift`) − 휴식(`shift_break`) − 계획 정지(`planned_stop`)
+- 가용률 = 실제 가동 시간(APT, `RUN`) / PBT, 성능률 = 기준 사이클(실제 시간) × 생산 대수 / APT, 품질률 = 양품 / 생산 대수, OEE = 셋의 곱
+- **시간 기준**: 모든 시간은 실제 UTC 시각이다 (telemetry `ts`, 근무조). 시뮬레이터는 `SIM_SPEED`배로 빨리 돌므로 기준 사이클(§1, 시뮬레이션 초)을 실제 시간으로 바꿔 쓴다: `기준 사이클 / SIM_SPEED` (Codex 리뷰, PR #44).
+  `SIM_SPEED`는 compose에서 simulator와 OEE 계산이 같은 환경변수를 읽는다. 근무조 도중 배속을 바꾸면 그 구간 OEE는 틀린다 (배속 변경은 재시작이 필요하므로 기동 단위로 나눠 계산하는 것은 3주차에 정한다).
+- 손실은 `loss_reason.category`로 나눈다: 고장(`downtime`), 대기(`idle_reason`), 불량(`NG`), 셋업·속도·초기 수율은 3주차 시뮬레이터 로스 모델과 함께
+- 기본 데이터(seed): 근무조 `DAY` 06:00–15:00, `NIGHT` 15:00–24:00 (Asia/Seoul), 휴식 각 1시간, `loss_reason` 기본 코드. 시뮬레이터는 근무조와 상관없이 돌므로 근무 외 시간의 생산은 OEE에서 뺀다
+
+### REST API
+- 기본 경로 `/api`. JSON, 시각은 UTC ISO 8601. 오류는 RFC 7807 Problem Details (`application/problem+json`).
+- 계약은 springdoc이 만드는 OpenAPI(`/v3/api-docs`)를 원본으로 하고, 구현 PR에서 `docs/api/openapi.json`으로 저장해 계약 테스트로 비교한다.
+
+| 메서드·경로 | 하는 일 |
+|---|---|
+| `GET /api/equipment` | 설비 8대 기준정보 + 현재 상태(마지막 telemetry: `status`, `idle_reason`, `work_order_id`, 진동·온도, `ts`). **수직 슬라이스 첫 엔드포인트** |
+| `POST /api/plans`, `GET /api/plans?date=` | 생산 계획 |
+| `POST /api/work-orders` (`plan_id`, `quantity`) | 작업지시 생성 (`PLANNED`) |
+| `GET /api/work-orders?status=`, `GET /api/work-orders/{id}` | 작업지시 + 실적 집계 (위 집계 필드) |
+| `POST /api/work-orders/{id}/release`, `POST /api/work-orders/{id}/cancel` | 하달·취소 (상태가 맞지 않으면 409) |
+| `GET /api/work-orders/{id}/units` | 작업지시의 차 목록과 상태 |
+| `GET /api/sequence` | 지금 하달 중인 투입 순서 (dispatch와 같은 내용) |
+| `GET /api/defects?from=&to=&equipment=`, `PATCH /api/defects/{id}` (`defect_code`) | 불량 조회·분류 |
+| `GET /api/downtime?from=&to=&equipment=`, `PATCH /api/downtime/{id}` (`reason_code`) | 비가동 조회·사유 입력 |
+| `GET /api/production/reconcile?from=&to=` | `vehicle_unit`과 `production_unit`의 GOOD·NG 수 대조 |
+
+### 장애·재시작
+| 상황 | 동작 | 결과 |
+|---|---|---|
+| simulator 재시작 | 새 기동은 옛 `boot_id` 목록으로 투입하지 않음 → MES가 옛 기동 이벤트를 먼저 처리 → 새 `boot_id` online → 재공을 `QUEUED`로 되돌려 목록 앞에 → 새 `boot_id`로 dispatch 재발행 → 투입 시작 | 재공은 같은 `unit_id`로 다시 투입. 초과 투입 없음 |
+| simulator 재시작 + mes-api 정지·지연 | 새 기동은 새 `boot_id` dispatch가 올 때까지 투입하지 않는다 | 라인이 기다린다. 완성된 차를 다시 만들지 않는다 |
+| mes-api 재시작 | persistent session이라 브로커가 꺼진 동안의 메시지를 보관 → 다시 붙으면 차례로 처리 → dispatch 재발행 | 잃지 않음 |
+| 브로커 재시작 (`persistence false`) | 보관 메시지·retained dispatch가 사라진다. gateway가 `simulator` online을 다시 발행 → mes-api가 dispatch 재발행 | 브로커가 꺼진 동안 이벤트는 gateway가 다시 보낸다(D-20). mes-api 큐에 남았던 것만 잃을 수 있다 → `reconcile`로 드러난다 |
+| 같은 launch·unit 두 번 | 상태 표대로 무시 | 결과 같음 |
+| DB 장애 | 메시지 처리 실패 → 연결을 끊고 다시 붙어 persistent session으로 다시 받는다 (처리 성공 후에만 ack) | 잃지 않음. 처리 순서 유지 |
+| gateway 재시작 | simulator는 그대로. dispatch를 retained로 다시 받아 넘긴다. simulator는 이번 기동에 투입한 차를 기억하므로 중복 투입 없음 | 영향 없음 |
+
+- 한계: 옛 기동의 unit 이벤트가 새 `boot_id` online보다 **늦게** 도착하면(같은 연결이라 정상적으로는 없음), 이미 되돌려 다시 투입한 차가 두 번 만들어질 수 있다. mes-api는 두 번째 unit을 무시하고 경고 로그를 남긴다.
+- Paho의 수동 ack(`setManualAcks`)로 "처리 성공 후 ack"를 지킨다.
