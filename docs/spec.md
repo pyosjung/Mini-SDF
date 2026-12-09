@@ -361,8 +361,8 @@ Java 21 + Spring Boot 3. DB는 위 §4 테이블을 쓰고, MQTT로 투입 순�
 | 받은 것 | 처리 |
 |---|---|
 | 작업지시 하달 (API `release`) | 작업지시 수량만큼 `vehicle_unit`을 `QUEUED`로 만든다. `seq_no`는 전역 순서(마지막 + 1), `unit_id = "U" + seq_no 9자리`. 작업지시 `RELEASED`. dispatch 다시 발행 |
-| launch | 그 차를 `LAUNCHED`, `launched_at`, `launched_boot_id = payload.boot_id`. 첫 투입이면 작업지시 `IN_PROGRESS`. dispatch 다시 발행. 이미 끝난(`GOOD`/`NG`) 차면 무시하고 경고 로그 |
-| unit | 그 차를 `GOOD`/`NG`, `completed_at`, `completed_equipment`. `NG`면 `defect` 1행(`UNCLASSIFIED`). 이미 끝난 차면 무시 (중복). `QUEUED`인 차의 unit(launch를 놓친 경우)도 받는다. 작업지시의 차가 모두 끝나면 작업지시 `DONE` |
+| launch | 그 차를 `LAUNCHED`, `launched_at`, `launched_boot_id = payload.boot_id`. `CANCELLED`인 차도 실제로 투입됐으므로 `LAUNCHED`로 바꾼다. 작업지시가 `RELEASED`면 `IN_PROGRESS`로 (이미 `CANCELLED`면 그대로). dispatch 다시 발행. 이미 끝난(`GOOD`/`NG`) 차면 무시하고 경고 로그 |
+| unit | 그 차를 `GOOD`/`NG`, `completed_at`, `completed_equipment`. `NG`면 `defect` 1행(`UNCLASSIFIED`). 이미 끝난 차면 무시 (중복). `QUEUED`·`CANCELLED`인 차의 unit(launch를 놓쳤거나 취소와 엇갈린 경우)도 실적으로 받는다. 작업지시가 `IN_PROGRESS`이고 차가 모두 끝나면 `DONE` (`CANCELLED`면 그대로) |
 | `simulator` online | `boot_id`가 다른 `LAUNCHED` 차마다: ingest의 `production_unit`에 그 `unit_id`가 있으면 그 결과로 끝낸다 (MES가 unit 이벤트를 놓친 경우). 없으면 `QUEUED`로 되돌리고 `relaunch_count + 1` (재시작으로 사라진 재공). 그 `boot_id`를 현재 기동으로 기억하고 dispatch를 `boot_id`와 함께 다시 발행. 열린 `downtime`은 online `ts`로 닫는다(`end_estimated`) |
 | MES에 없는 `unit_id` (작업지시 없이 돈 차) | 무시 |
 
@@ -374,6 +374,7 @@ Java 21 + Spring Boot 3. DB는 위 §4 테이블을 쓰고, MQTT로 투입 순�
 ### 작업지시 상태
 `PLANNED`(생성) → `RELEASED`(하달) → `IN_PROGRESS`(첫 투입) → `DONE`(모든 차가 `GOOD`/`NG`/`CANCELLED`).
 `PLANNED`·`RELEASED`·`IN_PROGRESS`에서 `CANCELLED` 가능: `QUEUED` 차만 `CANCELLED`가 되고, 이미 라인 안의 차는 끝까지 간다 (끝나면 `CANCELLED` 유지, 실적은 남는다).
+`CANCELLED`·`DONE`은 끝 상태다. 늦게 온 launch·unit은 차 상태와 실적에는 반영하지만 작업지시 상태는 바꾸지 않는다 (취소 직후 이미 투입된 차가 있을 수 있다, Codex 리뷰 PR #44).
 
 ### 실적·불량 집계
 - 작업지시별: `quantity`, `queued`, `wip`(`LAUNCHED`), `good`, `ng`, `cancelled`, 진척률 = (`good` + `ng`) / `quantity`, 양품률 = `good` / (`good` + `ng`).
