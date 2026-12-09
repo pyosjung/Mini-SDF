@@ -1,31 +1,31 @@
-# 2026-12-09 OPC UA·gateway 구현, Codex 리뷰 감시와 skill 분리
+# 2026-12-09 OPC UA·gateway 구현, Codex review 감시와 skill 분리
 
 - **요청**
   - OPC UA 구현 PR 만들기 (D-20 설계대로)
-  - Codex 리뷰 확인을 Claude가 자동으로 계속 하고, 끝나면 머지하라고 알리기
-  - 메모리와 AGENTS.md·skill의 차이, 리뷰 감시의 토큰 최적화 방법 설명
-  - AGENTS.md에서 특정 작업 때만 필요한 절차를 skill로 옮기기, 세션 정리
+  - Codex review 확인을 Claude가 자동으로 계속 하고, 끝나면 merge하라고 알리기
+  - memory와 AGENTS.md·skill의 차이, review 감시의 token 최적화 방법 설명
+  - AGENTS.md에서 특정 작업 때만 필요한 절차를 skill로 옮기기, session 정리
 - **AI가 한 것**
-  - [PR #33](https://github.com/pyosjung/Mini-SDF/pull/33) `[고위험 1,2,3]` simulator를 asyncua 2.1.0 OPC UA 서버로 전환(MQTT 직접 연결 제거, 주소 공간·메서드 4종·unit 버퍼, 기동 대기 10초), `gateway/` 새 모듈(telemetry·status·unit 최소 한 번·cmd·dispatch·connection 2종·1초 재연결), compose·README·spec §5
-    - 테스트 182개(같은 프로세스 asyncua 서버 통합 테스트 포함), Docker 확인 6항목: gateway 재시작 후 #101 GOOD 9 + NG 1 = 10, simulator 재시작 후 seq 1부터·기동 → dispatch 전달 0.39초, 브로커 재시작 후 retained 복원, `uals` 주소 공간
-    - Codex P1(동기 메서드가 스레드 풀에서 실행 → 실적 누락 가능)을 `async def`로 고침
-  - [PR #34](https://github.com/pyosjung/Mini-SDF/pull/34) AGENTS.md 리뷰 흐름에 "리뷰 확인을 사람에게 맡기지 않는다" 규칙, `.claude/skills/watch-codex-review` (자체 점검 → 감시 → 판정 → 알림). Codex P2 3건 반영
-  - [PR #35](https://github.com/pyosjung/Mini-SDF/pull/35) AGENTS.md 168 → 144줄: `delegate-to-codex`, `session-wrapup`, `design-audit` skill로 분리, 옛 `[복잡]/[단순]` 설명 삭제. Codex 리뷰 한 번에 통과
-  - 이 세션 정리를 `session-wrapup` skill로 처음 진행
+  - [PR #33](https://github.com/pyosjung/Mini-SDF/pull/33) `[고위험 1,2,3]` simulator를 asyncua 2.1.0 OPC UA server로 전환(MQTT 직접 연결 제거, 주소 공간·method 4종·unit buffer, 기동 대기 10초), `gateway/` 새 module(telemetry·status·unit 최소 한 번·cmd·dispatch·connection 2종·1초 재연결), compose·README·spec §5
+    - test 182개(같은 process asyncua server 통합 test 포함), Docker 확인 6항목: gateway 재시작 후 #101 GOOD 9 + NG 1 = 10, simulator 재시작 후 seq 1부터·기동 → dispatch 전달 0.39초, broker 재시작 후 retained 복원, `uals` 주소 공간
+    - Codex P1(동기 method가 thread pool에서 실행 → 실적 누락 가능)을 `async def`로 고침
+  - [PR #34](https://github.com/pyosjung/Mini-SDF/pull/34) AGENTS.md review 흐름에 "review 확인을 사람에게 맡기지 않는다" 규칙, `.claude/skills/watch-codex-review` (자체 점검 → 감시 → 판정 → 알림). Codex P2 3건 반영
+  - [PR #35](https://github.com/pyosjung/Mini-SDF/pull/35) AGENTS.md 168 → 144줄: `delegate-to-codex`, `session-wrapup`, `design-audit` skill로 분리, 옛 `[복잡]/[단순]` 설명 삭제. Codex review 한 번에 통과
+  - 이 session 정리를 `session-wrapup` skill로 처음 진행
 - **사람의 결정**
-  - Codex 리뷰 감시는 Claude가 백그라운드로 계속 하고 끝나면 머지를 안내한다
-  - 이런 규칙·절차는 Claude 개인 메모리가 아니라 저장소(AGENTS.md·`.claude/skills/`)에 둔다 (메모리의 같은 내용은 지움)
-  - PR을 올리기 전 Claude 자체 점검 단계를 둔다 (리뷰 왕복을 줄이기 위해)
-  - AGENTS.md의 Codex 위임·세션 정리·설계 점검 절차를 skill로 옮긴다
-- **커밋·PR**: #33 (55698da, e642133), #34 (8840913, 81bc961, 308ce62, 147417b), #35 (3c348bf), 세션 정리 (이 PR)
-- **#36 머지 뒤 이어서 한 것**
-  - 사람이 머지된 PR #32에서 실수로 Revert를 눌러 생긴 PR #37을, 사람 요청으로 머지하지 않고 닫고 브랜치를 지움 (main 변화 없음 확인)
-  - PR #35·#36 머지 확인, 사람의 로컬 스택에서 gateway 확인: 컨테이너 5개 실행, telemetry 8대 1초 주기, connection 3종 online, 최근 1분 telemetry 472행·10분 실적 115대 저장, 호스트 4840 열림, GetEndpoints가 `localhost`·None·Anonymous를 알림
-  - OPC UA 확인 도구 안내 (UaExpert, asyncua CLI `uals`/`uaread`/`uasubscribe`/`uacall`, opcua-client, Prosys, Node-RED). 사람 결정: UaExpert·Prosys는 계정 문제로 생략, Node-RED는 확장 트랙에서 나중에 해 봄 (roadmap 확장 트랙에 추가)
-- **토큰**: 요청 160, 도구 285, 캐시읽기 32,962.3k, 출력 164.6k, API 환산 $12.11 (`docs/token-log.md`)
+  - Codex review 감시는 Claude가 background로 계속 하고 끝나면 merge를 안내한다
+  - 이런 규칙·절차는 Claude 개인 memory가 아니라 저장소(AGENTS.md·`.claude/skills/`)에 둔다 (memory의 같은 내용은 지움)
+  - PR을 올리기 전 Claude 자체 점검 단계를 둔다 (review 왕복을 줄이기 위해)
+  - AGENTS.md의 Codex 위임·session 정리·설계 점검 절차를 skill로 옮긴다
+- **commit·PR**: #33 (55698da, e642133), #34 (8840913, 81bc961, 308ce62, 147417b), #35 (3c348bf), session 정리 (이 PR)
+- **#36 merge 뒤 이어서 한 것**
+  - 사람이 merge된 PR #32에서 실수로 Revert를 눌러 생긴 PR #37을, 사람 요청으로 merge하지 않고 닫고 branch를 지움 (main 변화 없음 확인)
+  - PR #35·#36 merge 확인, 사람의 local stack에서 gateway 확인: container 5개 실행, telemetry 8대 1초 주기, connection 3종 online, 최근 1분 telemetry 472행·10분 실적 115대 저장, host 4840 열림, GetEndpoints가 `localhost`·None·Anonymous를 알림
+  - OPC UA 확인 도구 안내 (UaExpert, asyncua CLI `uals`/`uaread`/`uasubscribe`/`uacall`, opcua-client, Prosys, Node-RED). 사람 결정: UaExpert·Prosys는 계정 문제로 생략, Node-RED는 확장 track에서 나중에 해 봄 (roadmap 확장 track에 추가)
+- **token**: 요청 160, 도구 285, cache 읽기 32,962.3k, 출력 164.6k, API 환산 $12.11 (`docs/token-log.md`)
 - **다음 할 일**
   - 1주차 마무리: 사람의 통합 시연(12-14) 결과를 보고 roadmap 일정표 1주차 '완료'·실제 완료일 갱신
-  - 2주차 첫 세션: `design-audit` skill로 기획·설계 전체 점검을 먼저 제안 (주차가 바뀐 뒤 첫 세션)
-  - 2주차 수직 슬라이스: mes-api 조회 엔드포인트 1개 + 대시보드 화면 1개. 위험도 판정 후 새 결정(엔드포인트·화면 구성)이 있으면 설계 PR 먼저 (D-17)
+  - 2주차 첫 session: `design-audit` skill로 기획·설계 전체 점검을 먼저 제안 (주차가 바뀐 뒤 첫 session)
+  - 2주차 수직 slice: mes-api 조회 endpoint 1개 + dashboard 화면 1개. 위험도 판정 후 새 결정(endpoint·화면 구성)이 있으면 설계 PR 먼저 (D-17)
   - 2주차 MES의 dispatch 재발행(`sys/connection/simulator` online 수신 시)은 gateway 동작과 맞물리므로 spec §2 dispatch·connection 절대로 구현
   - 사람 결정 남음: 점검 #6, #10, #4, D-3 (human-guide)

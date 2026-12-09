@@ -1,11 +1,11 @@
-"""세션 시작 브리핑: 진행 상황·다음 할 일 + 열린 PR과 Codex 리뷰 상태 (SessionStart hook용).
+"""session 시작 briefing: 진행 상황·다음 할 일 + 열린 PR과 Codex review 상태 (SessionStart hook용).
 
     python scripts/pr_status.py          # 사람이 읽는 요약
     python scripts/pr_status.py --hook   # Claude Code SessionStart hook JSON
 
-브리핑은 저장소 파일(최근 세션 요약, 로드맵 일정표, human-guide)에서 읽는다.
-PR 상태는 gh로 읽고, gh가 없거나 로그인돼 있지 않거나 네트워크가 안 되면 생략한다.
-어떤 경우에도 0으로 끝난다 (세션 시작을 막지 않기 위해).
+briefing은 저장소 file(최근 session 요약, roadmap 일정표, human-guide)에서 읽는다.
+PR 상태는 gh로 읽고, gh가 없거나 login돼 있지 않거나 network가 안 되면 생략한다.
+어떤 경우에도 0으로 끝난다 (session 시작을 막지 않기 위해).
 """
 
 import argparse
@@ -36,13 +36,13 @@ class PrStatus:
     def line(self) -> str:
         short = self.head[:7]
         if self.state == "clean":
-            what = f"최신 커밋 {short}에 Codex 지적 없음 → 머지 판단 가능"
+            what = f"최신 commit {short}에 Codex 지적 없음 → merge 판단 가능"
         elif self.state == "findings":
-            what = f"최신 커밋 {short}에 Codex 미해결 지적 있음 → 수정 필요"
+            what = f"최신 commit {short}에 Codex 미해결 지적 있음 → 수정 필요"
         elif self.reviewed:
-            what = f"최신 커밋 {short}은 아직 Codex 리뷰 전 (마지막 리뷰: {self.reviewed[:7]}) → `@codex review` 요청 필요"
+            what = f"최신 commit {short}은 아직 Codex review 전 (마지막 review: {self.reviewed[:7]}) → `@codex review` 요청 필요"
         else:
-            what = "Codex 리뷰 기록 없음 → `@codex review` 요청 필요"
+            what = "Codex review 기록 없음 → `@codex review` 요청 필요"
         return f"- PR #{self.number} {self.title}: {what}"
 
 
@@ -115,7 +115,7 @@ def pr_statuses() -> list[PrStatus] | None:
         return None
 
 
-# ---------- 진행 상황 브리핑 (저장소 파일) ----------
+# ---------- 진행 상황 briefing (저장소 file) ----------
 
 def section_items(text: str, title: str) -> list[str]:
     """Bullet items under a `## title` heading or a `- **title**` bullet."""
@@ -218,11 +218,11 @@ def briefing(root: Path) -> list[str]:
     session = latest_session(root / "docs" / "sessions")
     if session:
         steps = section_items(read(session), "다음 할 일")
-        lines.append(f"- 최근 세션 요약: docs/sessions/{session.name}")
+        lines.append(f"- 최근 session 요약: docs/sessions/{session.name}")
         lines += [f"  - 다음 할 일: {s}" for s in steps]
     pending = roadmap_pending(read(root / "docs" / "roadmap.md"))
     if pending:
-        lines.append("- 로드맵 남은 일정:")
+        lines.append("- roadmap 남은 일정:")
         lines += [f"  - {p}" for p in pending[:3]]
     todos = open_todos(section_items(read(root / "docs" / "human-guide.md"), "지금 내가 할 일"))
     if todos:
@@ -238,7 +238,7 @@ def report(brief: list[str], statuses: list[PrStatus] | None) -> str:
     if brief:
         parts.append("[진행 상황]\n" + "\n".join(brief))
     if statuses is None:
-        parts.append("[열린 PR]\n- 확인 실패 (gh 없음·로그인·네트워크) → 필요하면 직접 확인")
+        parts.append("[열린 PR]\n- 확인 실패 (gh 없음·login·network) → 필요하면 직접 확인")
     elif statuses:
         parts.append("[열린 PR]\n" + "\n".join(s.line() for s in statuses))
     else:
@@ -248,18 +248,18 @@ def report(brief: list[str], statuses: list[PrStatus] | None) -> str:
 
 def hook_output(brief: list[str], statuses: list[PrStatus] | None) -> dict:
     context = (
-        "[세션 시작 브리핑]\n"
+        "[session 시작 briefing]\n"
         f"{report(brief, statuses)}\n"
-        "사용자의 첫 메시지에 답할 때 먼저 3~6줄로 브리핑한다: 지금까지 진행 상황, 열린 PR 상태, 오늘 할 일 후보와 추천 1개. "
-        "위 내용은 파일 기준이라 낡았을 수 있으니 git log·PR 상태로 이미 끝난 항목은 빼고 말한다. "
-        "사용자가 이미 구체적인 작업을 요청했으면 브리핑은 한두 줄로 줄이고 그 작업을 한다. "
-        "PR 처리는 AGENTS.md 협업 > 검증의 리뷰 흐름을 따른다: Claude PR의 Codex 지적은 같은 브랜치에서 고치고 "
-        "pytest·ruff 통과 후 push, PR 본문 커밋 표 갱신, `@codex review` 재요청 (ai-log는 세션 정리 때 모아 기록). "
-        "최신 커밋에 지적이 없으면 머지 가능 여부와 근거만 알린다. 머지는 하지 않는다."
+        "사용자의 첫 message에 답할 때 먼저 3~6줄로 briefing한다: 지금까지 진행 상황, 열린 PR 상태, 오늘 할 일 후보와 추천 1개. "
+        "위 내용은 file 기준이라 낡았을 수 있으니 git log·PR 상태로 이미 끝난 항목은 빼고 말한다. "
+        "사용자가 이미 구체적인 작업을 요청했으면 briefing은 한두 줄로 줄이고 그 작업을 한다. "
+        "PR 처리는 AGENTS.md 협업 > 검증의 review 흐름을 따른다: Claude PR의 Codex 지적은 같은 branch에서 고치고 "
+        "pytest·ruff 통과 후 push, PR 본문 commit 표 갱신, `@codex review` 재요청 (ai-log는 session 정리 때 모아 기록). "
+        "최신 commit에 지적이 없으면 merge 가능 여부와 근거만 알린다. merge는 하지 않는다."
     )
     n = "?" if statuses is None else str(len(statuses))
     return {
-        "systemMessage": f"세션 브리핑 준비됨 (열린 PR {n}개)",
+        "systemMessage": f"session briefing 준비됨 (열린 PR {n}개)",
         "hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": context},
     }
 

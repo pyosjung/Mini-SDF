@@ -1,11 +1,11 @@
-"""Claude Code 세션별 토큰 사용량 리포트.
+"""Claude Code session별 token 사용량 report.
 
-Claude Code가 로컬에 저장하는 대화 기록(jsonl)에서 usage 숫자만 읽어 마크다운 표로 출력한다.
-대화 내용(프롬프트·답변 텍스트)은 출력하지 않는다.
+Claude Code가 local에 저장하는 대화 기록(jsonl)에서 usage 숫자만 읽어 markdown 표로 출력한다.
+대화 내용(prompt·답변 text)은 출력하지 않는다.
 
-    python scripts/token_report.py          # 이 프로젝트의 모든 세션
-    python scripts/token_report.py --last   # 가장 최근 세션만
-    python scripts/token_report.py --dir <jsonl 폴더>
+    python scripts/token_report.py          # 이 project의 모든 session
+    python scripts/token_report.py --last   # 가장 최근 session만
+    python scripts/token_report.py --dir <jsonl folder>
 """
 
 import argparse
@@ -130,7 +130,7 @@ def to_markdown(rows: list) -> str:
         return f"{n / 1000:,.1f}k"
 
     out = [
-        "| 날짜 | 세션 | 요청 | 도구 | 캐시쓰기 | 캐시읽기 | 출력 | 평균 컨텍스트 | 최대 컨텍스트 | API 환산 |",
+        "| 날짜 | session | 요청 | 도구 | cache쓰기 | cache 읽기 | 출력 | 평균 context | 최대 context | API 환산 |",
         "|---|---|---|---|---|---|---|---|---|---|",
     ]
     for s in rows:
