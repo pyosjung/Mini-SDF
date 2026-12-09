@@ -85,7 +85,7 @@
 | brain 평가셋 문항, README | 저위험 | Codex |
 | CI 설정 (D-16, 1주차) | 저위험 | Claude (Codex 리뷰) |
 
-MES CRUD는 spec에 테이블만 있고 API 형식(URL·요청/응답)은 아직 없다. Codex에 넘기기 전에 Claude가 사람과 API 명세를 spec.md에 먼저 정한다.
+MES API 목록·상태 전이·투입 순서는 spec.md §6(D-25)에 있다. 요청·응답 필드의 세부는 구현 PR의 OpenAPI 계약 파일(`docs/api/openapi.json`)로 정한다.
 
 ## 확장 트랙 (MVP 후, 지원 직무에 맞춰 1~2개 선택)
 - MES/백엔드: LOT·시리얼 추적, 작업지시 상태머신, SPC 관리도
