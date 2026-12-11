@@ -29,12 +29,12 @@ def utc(value: datetime) -> datetime:
     return value if value.tzinfo else value.replace(tzinfo=timezone.utc)
 
 
-def run_with_server(scenario, unit_buffer: int = 1000):
+def run_with_server(scenario, unit_buffer: int = 1000, free_run: bool = True):
     """Start a LineServer for a fresh line and run `scenario(server, client, ns)`."""
 
     async def main():
         url = f"opc.tcp://127.0.0.1:{free_port()}/msdf/"
-        line = build_line(Settings(), NOW)
+        line = build_line(Settings(free_run=free_run), NOW)
         server = await LineServer.create(url, line, LINE, UnitBuffer(unit_buffer), line.boot_id)
         async with server:
             async with Client(url) as client:
@@ -123,7 +123,7 @@ def test_address_space_layout_and_initial_values():
 
 def test_tick_values_match_telemetry_and_null_overwrites_value():
     async def scenario(server, client, ns):
-        telemetry, _ = await tick(server)  # grace: nothing released yet
+        telemetry, _ = await tick(server)  # no dispatch yet, free run off: nothing to launch
         got = await read_machine(client, ns, "BODY-01")
         want = telemetry[0]
         assert got["seq"] == want["seq"] == 1
@@ -132,7 +132,7 @@ def test_tick_values_match_telemetry_and_null_overwrites_value():
         for field in ("process", "work_order_id", "cycle_time_s", "vibration_mm_s", "current_a", "good_total"):
             assert got[field] == want[field], field
 
-        server.line.orders.start()
+        await apply_dispatch(client, ns, dispatch(server.line.boot_id, ["U000000001"]))
         later = NOW + timedelta(seconds=1)
         await tick(server, now=later)
         got = await read_machine(client, ns, "BODY-01")
@@ -141,7 +141,7 @@ def test_tick_values_match_telemetry_and_null_overwrites_value():
         dv = await var(client, ns, "BODY-01", "Seq").read_data_value()
         assert utc(dv.SourceTimestamp) == later  # SourceTimestamp is the tick's Ts
 
-    run_with_server(scenario)
+    run_with_server(scenario, free_run=False)
 
 
 def test_variables_are_read_only():
@@ -167,18 +167,46 @@ def test_inject_fault_and_repair_methods():
     run_with_server(scenario)
 
 
+def dispatch(boot, unit_ids):
+    return json.dumps(
+        {"ts": "x", "boot_id": boot,
+         "units": [{"unit_id": u, "work_order_id": 17, "vehicle_model": "AVANTE"} for u in unit_ids]}
+    )
+
+
+async def apply_dispatch(client, ns, text):
+    ctl = client.get_node(ua.NodeId("LineController", ns))
+    return await ctl.call_method(f"{ns}:ApplyDispatch", ua.Variant(text, ua.VariantType.String))
+
+
 def test_apply_dispatch_method():
     async def scenario(server, client, ns):
-        ctl = client.get_node(ua.NodeId("LineController", ns))
-        body = {"ts": "x", "orders": [{"work_order_id": 17, "vehicle_model": "AVANTE", "quantity": 5, "remaining": 3}]}
-        result = await ctl.call_method(f"{ns}:ApplyDispatch", ua.Variant(json.dumps(body), ua.VariantType.String))
-        assert "queued until startup grace ends" in result  # startup grace: latest one wins later
-        server.line.orders.start()
-        assert server.line.orders.left(17) == 3
-        bad = await ctl.call_method(f"{ns}:ApplyDispatch", ua.Variant("not json", ua.VariantType.String))
-        assert "invalid" in bad and server.line.orders.left(17) == 3
+        old = await apply_dispatch(client, ns, dispatch("20261208080000", ["U000000001"]))
+        assert "not used" in old and server.line.orders.waiting() == 0  # boot handshake
+        result = await apply_dispatch(client, ns, dispatch(server.line.boot_id, ["U000000001", "U000000002"]))
+        assert "applied: 2 units" in result and server.line.orders.waiting() == 2
+        bad = await apply_dispatch(client, ns, "not json")
+        assert "invalid" in bad and server.line.orders.waiting() == 2
 
-    run_with_server(scenario)
+    run_with_server(scenario, free_run=False)
+
+
+def test_launch_and_unit_are_fetched_in_order_with_kind():
+    async def scenario(server, client, ns):
+        await apply_dispatch(client, ns, dispatch(server.line.boot_id, ["U000000001"]))
+        ctl = client.get_node(ua.NodeId("LineController", ns))
+        got = []
+        for n in range(200):  # one unit through 8 machines at 50 s steps
+            await tick(server, dt=50.0, now=NOW + timedelta(seconds=n))
+            got = json.loads(await ctl.call_method(f"{ns}:FetchUnits", ua.Variant(0, ua.VariantType.Int64)))
+            if any(e["kind"] == "unit" for e in got):
+                break
+        assert [(e["unit_seq"], e["kind"], e["unit_id"]) for e in got] == [
+            (1, "launch", "U000000001"), (2, "unit", "U000000001")
+        ]
+        assert got[0]["boot_id"] == server.line.boot_id and got[0]["equipment"] == "BODY-01"
+
+    run_with_server(scenario, free_run=False)
 
 
 def test_fetch_units_and_unit_seq():
@@ -224,7 +252,7 @@ def test_methods_run_on_the_tick_loop_thread(monkeypatch):
         await machine(client, ns, "ASSY-02").call_method(f"{ns}:InjectFault")
         await machine(client, ns, "ASSY-02").call_method(f"{ns}:Repair")
         await ctl.call_method(f"{ns}:FetchUnits", ua.Variant(0, ua.VariantType.Int64))
-        await ctl.call_method(f"{ns}:ApplyDispatch", ua.Variant('{"orders": []}', ua.VariantType.String))
+        await ctl.call_method(f"{ns}:ApplyDispatch", ua.Variant('{"units": []}', ua.VariantType.String))
         assert sorted(n for n, _ in seen) == ["apply", "fetch", "inject_fault", "repair"]
         assert {t for _, t in seen} == {loop_thread}
 
@@ -271,7 +299,6 @@ def test_one_read_never_mixes_two_ticks():
     """spec: a tick's values change all at once, so a single Read returns one tick only."""
 
     async def scenario(server, client, ns):
-        server.line.orders.start()
         stop = asyncio.Event()
 
         async def ticker():

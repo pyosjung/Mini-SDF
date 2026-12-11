@@ -7,6 +7,7 @@ from gateway.payloads import (
     VARIABLES,
     connection_payload,
     dispatch_text,
+    event_message,
     format_ts,
     parse_cmd,
     parse_units,
@@ -59,16 +60,23 @@ def test_format_ts_naive_is_utc_and_other_zones_converted():
 
 
 def test_status_payload_from_telemetry():
-    p = telemetry_payload("ASSY-02", values())
+    p = telemetry_payload("ASSY-02", values(work_order_id=17))
     assert status_payload(p) == {
         "ts": "2026-12-08T09:00:00.123+00:00", "equipment": "ASSY-02", "status": "IDLE", "idle_reason": "STARVED",
+        "work_order_id": 17,
     }
 
 
 def test_connection_payload():
-    assert json.loads(connection_payload("simulator", True, TS)) == {
-        "client": "simulator", "online": True, "ts": "2026-12-08T09:00:00.123+00:00",
+    assert json.loads(connection_payload("gateway", True, TS)) == {
+        "client": "gateway", "online": True, "ts": "2026-12-08T09:00:00.123+00:00",
     }
+
+
+def test_connection_payload_boot_id_only_when_online():
+    assert json.loads(connection_payload("simulator", True, TS, "20261210090000"))["boot_id"] == "20261210090000"
+    assert "boot_id" not in json.loads(connection_payload("simulator", False, TS, "20261210090000"))
+    assert "boot_id" not in json.loads(connection_payload("simulator", True, TS, None))
 
 
 @pytest.mark.parametrize(
@@ -89,19 +97,27 @@ def test_parse_cmd(payload, expected):
 
 
 def test_dispatch_text_keeps_original_and_rejects_non_dispatch():
-    raw = '{"ts": "x", "orders": []}'
-    assert dispatch_text(raw.encode()) == raw  # empty orders is valid: it clears the queue
+    raw = '{"ts": "x", "boot_id": null, "units": []}'
+    assert dispatch_text(raw.encode()) == raw  # empty units is valid: it clears the queue
     assert dispatch_text(b"") is None  # retained delete
     assert dispatch_text(b"not json") is None
-    assert dispatch_text(b'{"orders": "x"}') is None
+    assert dispatch_text(b'{"units": "x"}') is None
+    assert dispatch_text(b'{"ts": "x", "orders": []}') is None  # format before D-21
     assert dispatch_text(b"[]") is None
 
 
 def test_parse_units_and_unit_payload():
-    raw = json.dumps([{"unit_id": "B-1", "result": "GOOD", "unit_seq": 1}])
+    raw = json.dumps([{"unit_id": "B-1", "result": "GOOD", "unit_seq": 1, "kind": "unit"}])
     events = parse_units(raw)
     assert unit_payload(events[0]) == {"unit_id": "B-1", "result": "GOOD"}
     assert parse_units("[]") == []
     for bad in ('{"a": 1}', '[{"unit_id": "B-1"}]', '[{"unit_seq": true}]'):
         with pytest.raises(ValueError):
             parse_units(bad)
+
+
+@pytest.mark.parametrize(
+    "kind, expected", [("unit", "unit"), ("launch", "launch"), ("scrap", None), (None, None)]
+)
+def test_event_message_by_kind(kind, expected):
+    assert event_message({"kind": kind, "unit_seq": 1}) == expected

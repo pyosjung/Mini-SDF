@@ -5,7 +5,7 @@
 
 ## 한 줄 요약
 차가 설비 8대를 차례로 지나가는 조립 line을 흉내 낸다. 실제 공장의 설비처럼 **OPC UA server**를 열고, 설비마다 1초에 한 번 "지금 내 상태"를 server의 변수에 쓴다. 차 1대가 line을 떠날 때마다 실적 event를 쌓아 둔다.
-MQTT에는 직접 붙지 않는다. [gateway](../gateway/README.md)가 OPC UA로 읽어 MQTT로 내보내고, MQTT로 온 명령(고장·수리)과 작업지시를 OPC UA method로 넘겨 준다.
+MQTT에는 직접 붙지 않는다. [gateway](../gateway/README.md)가 OPC UA로 읽어 MQTT로 내보내고, MQTT로 온 명령(고장·수리)과 투입 순서(dispatch)를 OPC UA method로 넘겨 준다.
 
 ```
 simulator (OPC UA server) ◀──OPC UA──▶ gateway ◀──MQTT──▶ broker ◀──▶ ingest · 운영자 CLI
@@ -33,7 +33,7 @@ simulator (OPC UA server) ◀──OPC UA──▶ gateway ◀──MQTT──�
 투입 → BODY-01 →[1]→ BODY-02 →[1]→ BODY-03 →[5]→ PAINT-01 →[1]→ PAINT-02 →[5]→ ASSY-01 →[1]→ ASSY-02 →[1]→ ASSY-03 → 완성
 ```
 - `[n]`은 buffer에 세울 수 있는 차 수. 같은 공정 안은 1대, 공정이 바뀌는 곳은 5대.
-- 설비는 앞 buffer에서 차 1대를 꺼내 작업하고, 끝나면 뒤 buffer에 넣는다. 첫 설비(BODY-01)는 작업지시 대기열에서 차를 투입한다.
+- 설비는 앞 buffer에서 차 1대를 꺼내 작업하고, 끝나면 뒤 buffer에 넣는다. 첫 설비(BODY-01)는 MES가 보낸 투입 순서의 다음 차를 투입한다.
 - 가장 느린 도장(55초)이 line 속도를 정한다. 4시간(가상) 돌리면 약 260대가 나온다.
 
 ### 설비 상태
@@ -42,7 +42,7 @@ simulator (OPC UA server) ◀──OPC UA──▶ gateway ◀──MQTT──�
 | RUN | — | 차를 작업 중 |
 | IDLE | `STARVED` | 앞 buffer가 비어 작업할 차가 없음 (앞이 느리거나 멈춤) |
 | IDLE | `BLOCKED` | 작업을 끝냈는데 뒤 buffer가 가득 차 차를 들고 기다림 (뒤가 느리거나 멈춤) |
-| IDLE | `NO_ORDER` | 첫 설비가 투입할 작업지시가 없음 |
+| IDLE | `NO_ORDER` | 첫 설비가 투입할 차가 없음 (목록이 비었거나 이번 기동용 목록이 아직 안 옴) |
 | DOWN | — | 고장 정지. 작업 중이던 차를 붙든 채 멈춘다 |
 
 - 대기는 흐름에서만 생긴다. 예전의 무작위 대기(자재 결품 흉내)는 없앴다.
@@ -52,24 +52,31 @@ simulator (OPC UA server) ◀──OPC UA──▶ gateway ◀──MQTT──�
 각 설비가 작업을 끝낼 때 불량률로 판정한다. 불량인 차는 **그 설비에서 line 밖으로 빠지고** 뒤로 가지 않는다.
 
 ### 차 ID
-`{기동 시각 YYYYMMDDHHMMSS}-{투입 순번}` (예 `20261208090000-153`). simulator를 다시 켜도 겹치지 않는다.
-재시작하면 line 안에 있던 차는 사라진다 (그 차들은 실적 event가 오지 않는다).
+MES가 정한다: `U` + 투입 순서 번호 9자리 (예 `U000000153`). simulator는 받은 ID를 그대로 쓴다.
+작업지시 없이 돈 차(`SIM_FREE_RUN`)만 simulator가 `{기동 시각 YYYYMMDDHHMMSS}-{투입 순번}`(예 `20261208090000-153`)으로 만든다. simulator를 다시 켜도 겹치지 않는다.
+재시작하면 line 안에 있던 차는 사라진다 (그 차들은 실적 event가 오지 않는다). MES가 새 기동을 보고 그 차들을 같은 ID로 다시 투입 순서에 넣는다.
 
-## 작업지시 (`orders.py`)
-MES(2주차 전까지는 CLI)가 투입 대기열 **전체**를 `dispatch` message로 보낸다. broker가 마지막 값을 기억한다(retain).
+## 투입 순서 (`orders.py`)
+MES가 **다음에 투입할 차 목록**(앞에서 최대 20대)을 `dispatch` message로 보낸다. broker가 마지막 값을 기억한다(retain).
+목록의 순서가 투입 순서다. 첫 설비(BODY-01)가 비면 목록에서 차 1대를 꺼내 투입하고 **launch**(투입 보고)를 낸다.
 
 | 상황 | simulator가 하는 일 |
 |---|---|
-| 처음 보는 작업지시 | `remaining`대를 투입 목록에 넣는다 |
-| 이미 아는 작업지시 | `remaining`을 무시하고 자기가 투입한 수를 따른다 (line 안의 차를 두 번 넣지 않기 위해) |
-| 목록에서 빠진 작업지시 | 더 투입하지 않는다 (line 안의 차는 끝까지 간다) |
+| 목록의 `boot_id`가 이번 기동과 같음 | 목록에서 **이번 기동에 아직 투입하지 않은** 첫 차를 투입 |
+| 목록의 `boot_id`가 다름 (옛 retained, null) | 받기만 하고 투입하지 않는다 (`NO_ORDER`). MES가 이번 기동용 목록을 보낼 때까지 기다린다 |
+| 이미 투입한 차가 목록에 또 있음 | 건너뛴다. MES가 launch를 아직 처리하지 못한 옛 목록을 다시 받아도 같은 차를 두 번 넣지 않는다 |
+| 목록에서 빠진 차 | 투입하지 않는다 (취소). 이미 line 안의 차는 끝까지 간다 |
 | 같은 내용을 또 받음 | 결과가 같다 |
-| 작업지시가 없음 | `SIM_FREE_RUN=true`(기본)면 작업지시 없는 차(`work_order_id: null`)를 계속 투입, `false`면 `NO_ORDER`로 멈춤 |
+| 투입할 차가 없음 | `SIM_FREE_RUN=true`(기본)면 작업지시 없는 차(`work_order_id: null`, launch 없음)를 계속 투입, `false`면 `NO_ORDER`로 멈춤 |
 
-**기동 대기**: 켜진 뒤 `SIM_DISPATCH_GRACE_S`(기본 10초, 실제 시간) 동안은 아무것도 투입하지 않고, 그동안 받은 dispatch 중 **마지막 것**으로 대기열을 만든다.
-broker가 기억하던 오래된 값보다 MES가 다시 보낸 최신 값을 쓰기 위해서다. 예: 100대 중 60대 실적이 있으면 MES가 `remaining: 40`을 다시 보내고, 40대만 투입한다.
-10초인 이유: simulator가 켜진 뒤 gateway가 다시 붙고(1초 간격 재시도), 기억해 둔 dispatch를 넘기고, MES가 다시 보내는 것까지 모두 이 안에 끝나야 한다. Docker 확인에서 simulator 기동 → gateway가 dispatch를 넘김까지 약 0.4초였다.
-한계: 대기 시간 안에 MES가 다시 보내지 못하면 오래된 값으로 투입해 초과 투입될 수 있다. 2주차 MES 전에는 CLI가 `remaining`을 수량 그대로 보내므로, 재시작하면 같은 작업지시를 처음부터 다시 투입한다.
+**왜 `boot_id`를 맞추나 (기동 handshake)**: simulator를 다시 켜면 "이번 기동에 투입한 차" 기억이 사라진다. 이때 옛 목록으로 투입하면,
+MES가 아직 처리하지 못한 사이에 이미 완성된 차를 다시 만들 수 있다. MES는 옛 기동의 event를 모두 처리하고 새 `boot_id`를 받은 뒤 그 `boot_id`로 목록을 보내므로,
+그 목록에는 투입 안 된 차와 재시작으로 사라진 차만 있다. mes-api가 꺼져 있으면 새 기동은 투입하지 않고 기다린다.
+(예전의 기동 대기 10초 `SIM_DISPATCH_GRACE_S`는 이 handshake로 바뀌어 없어졌다.)
+
+- 이번 기동에 투입한 차 ID는 process가 살아 있는 동안 모두 기억한다 (속도 10배에서 하루 약 1.7만 개, memory 걱정 없음).
+- 잘못된 dispatch(`units`가 없음, `unit_id`가 비었거나 겹침, `work_order_id`가 정수가 아님 등)는 통째로 무시하고 log를 남긴다. 절반만 적용하면 나머지 차가 취소된 것처럼 보이기 때문이다.
+- 2주차 전의 작업지시별 `remaining` 형식(`orders`)은 더 받지 않는다.
 
 ## 시간: 실제 1초 = 가상 10초
 - 1초(`SIM_TICK_S`)마다 한 번씩 line 전체를 가상 10초(`SIM_SPEED`)만큼 진행시킨다.
@@ -115,7 +122,7 @@ ASSY-02를 예로 들면 (실제 시간 기준, 대략):
 ```
 Objects
 └─ Plant1
-   ├─ LineController            line 전체: 기동 ID, 실적 event, 작업지시
+   ├─ LineController            line 전체: 기동 ID, 투입·실적 event, 투입 순서
    ├─ Body/Line1/  BODY-01, BODY-02, BODY-03
    ├─ Paint/Line1/ PAINT-01, PAINT-02
    └─ Assy/Line1/  ASSY-01, ASSY-02, ASSY-03
@@ -131,25 +138,23 @@ Objects
 **LineController**
 | 이름 | 종류 | 하는 일 |
 |---|---|---|
-| `BootId` | 변수 | 켜진 시각 `YYYYMMDDHHMMSS`. 차 ID 앞부분과 같다. 바뀌면 "simulator가 다시 켜졌다"는 뜻 |
-| `UnitSeq` | 변수 | 실적 event가 생길 때마다 1씩 커지는 번호 (켤 때마다 0부터) |
-| `ApplyDispatch(Payload)` | method | 작업지시 message(dispatch) 원문을 받아 위 작업지시 규칙대로 적용. 결과를 글로 돌려준다 |
-| `FetchUnits(After)` | method | 번호가 `After`보다 큰 실적 event를 오래된 순으로 최대 100건 돌려준다 (JSON) |
+| `BootId` | 변수 | 켜진 시각 `YYYYMMDDHHMMSS`. 바뀌면 "simulator가 다시 켜졌다"는 뜻. MES가 dispatch에 같은 값을 넣어야 투입한다 |
+| `UnitSeq` | 변수 | 투입·실적 event가 생길 때마다 1씩 커지는 번호 (켤 때마다 0부터) |
+| `ApplyDispatch(Payload)` | method | 투입 순서 message(dispatch) 원문을 받아 위 투입 순서 규칙대로 적용. 결과를 글로 돌려준다 |
+| `FetchUnits(After)` | method | 번호가 `After`보다 큰 event를 오래된 순으로 최대 100건 돌려준다 (JSON). 각 event의 `kind`가 `launch`(투입)인지 `unit`(실적)인지 알려 준다 |
 
-- 실적 event는 최근 `SIM_UNIT_BUFFER`(기본 1000)건만 기억한다 (속도 10배에서 약 1.5시간분). gateway가 오래 꺼져 있어 그보다 많이 쌓이면 오래된 것부터 잃는다.
-- 잘못된 dispatch(field 누락, `remaining`이 수량보다 큼, 같은 작업지시가 두 번 등)는 통째로 무시하고 log를 남긴다. 절반만 적용하면 나머지 작업지시가 취소된 것처럼 보이기 때문이다.
+- 투입과 실적이 한 번호 체계를 쓰므로 한 차의 launch가 항상 실적보다 먼저 나간다.
+- event는 최근 `SIM_UNIT_BUFFER`(기본 1000)건만 기억한다 (속도 10배에서 투입·실적을 합쳐 약 45분분). gateway가 오래 꺼져 있어 그보다 많이 쌓이면 오래된 것부터 잃는다.
 
-MQTT topic(`telemetry`, `status`, `unit`, `cmd`, `dispatch`, `sys/connection/simulator`)으로 바꾸는 일은 gateway가 한다. topic과 payload 형식은 그대로다 ([gateway/README.md](../gateway/README.md)).
+MQTT topic(`telemetry`, `status`, `unit`, `launch`, `cmd`, `dispatch`, `sys/connection/simulator`)으로 바꾸는 일은 gateway가 한다 ([gateway/README.md](../gateway/README.md)).
 
 ## 명령 보내기
 ```bash
 docker compose exec simulator python -m simulator.control fault ASSY-02           # 고장 넣기
 docker compose exec simulator python -m simulator.control repair ASSY-02          # 고치기
-docker compose exec simulator python -m simulator.control dispatch 17 AVANTE 100  # 작업지시 17번, 아반떼 100대를 대기열 끝에 추가
-docker compose exec simulator python -m simulator.control dispatch --clear        # 대기열 비우기
 ```
-CLI는 지금도 MQTT로 `cmd`·`dispatch`를 보낸다. gateway가 받아 OPC UA method로 넘긴다 (gateway가 꺼져 있으면 명령은 전달되지 않는다).
-`dispatch`는 broker가 기억하는 지금 대기열을 2초 동안 읽어 온 뒤 끝에 붙여 다시 보낸다. 같은 작업지시 번호가 이미 있으면 거절한다.
+CLI는 MQTT로 `cmd`를 보낸다. gateway가 받아 OPC UA method로 넘긴다 (gateway가 꺼져 있으면 명령은 전달되지 않는다).
+투입 순서(dispatch)는 mes-api만 보낸다 (예전 `control dispatch`는 없앴다. CLI 작업지시 번호와 MES 번호가 섞이지 않게).
 
 ## 설정 (환경변수)
 | 이름 | 기본값 | 뜻 |
@@ -159,24 +164,23 @@ CLI는 지금도 MQTT로 `cmd`·`dispatch`를 보낸다. gateway가 받아 OPC U
 | `SIM_TICK_S` | 1.0 | 몇 초마다 방송할지 (실제 시간) |
 | `SIM_SPEED` | 10 | 실제 1초에 가상 몇 초를 진행할지 |
 | `SIM_SEED` | 42 | 난수 씨앗 |
-| `SIM_FREE_RUN` | true | 작업지시가 없을 때 작업지시 없는 차를 계속 투입할지 (MES 연동 후 false) |
-| `SIM_DISPATCH_GRACE_S` | 10 | 켜진 뒤 투입을 미루고 최신 dispatch를 기다리는 시간 (실제 초) |
-| `SIM_UNIT_BUFFER` | 1000 | gateway가 가져가도록 기억해 두는 실적 event 수 |
+| `SIM_FREE_RUN` | true | 투입할 차가 없을 때 작업지시 없는 차를 계속 투입할지 (mes-api가 compose에 들어오면 false) |
+| `SIM_UNIT_BUFFER` | 1000 | gateway가 가져가도록 기억해 두는 투입·실적 event 수 |
 
 ## file 지도
 | file | 하는 일 | 직접 읽는다면 |
 |---|---|---|
 | `simulator/config.py` | 위의 설비 표, buffer 크기, 설정값 | 가장 쉬움 |
 | `simulator/topics.py` | UNS topic 이름 만들기 | 짧음 |
-| `simulator/orders.py` | 작업지시 대기열과 dispatch 규칙. 통신을 모른다 | 위의 작업지시 표와 같이 보기 |
-| `simulator/line.py` | line 흐름 (buffer·투입·차 이동·대기 이유·실적 event). 통신을 모른다 | 이 module의 핵심. `step()`부터 |
+| `simulator/orders.py` | 투입 순서와 dispatch 규칙 (기동 handshake, 투입한 차 기억). 통신을 모른다 | 위의 투입 순서 표와 같이 보기 |
+| `simulator/line.py` | line 흐름 (buffer·투입·차 이동·대기 이유·투입/실적 event). 통신을 모른다 | 이 module의 핵심. `step()`부터 |
 | `simulator/equipment.py` | 설비 1대의 계산 (열화·작업·sensor값). 통신을 모른다 | 중간 |
-| `simulator/units.py` | 실적 event 번호 매기기와 최근 N건 보관 (`FetchUnits`의 계산). 통신을 모른다 | 짧음 |
+| `simulator/units.py` | 투입·실적 event 번호 매기기와 최근 N건 보관 (`FetchUnits`의 계산). 통신을 모른다 | 짧음 |
 | `simulator/commands.py` | 명령(fault/repair)과 dispatch를 line에 적용 | 짧음 |
 | `simulator/server.py` | OPC UA 주소 공간 만들기, 1초 계산 결과를 변수에 쓰기, method 연결 | 통신 부분 |
-| `simulator/main.py` | 1초마다 계산 → server에 쓰기, 기동 대기 | 짧음 |
-| `simulator/control.py` | 명령·작업지시를 MQTT로 보내는 작은 program | 짧음 |
-| `tests/` | `test_line.py`(흐름), `test_orders.py`(작업지시), `test_equipment.py`(sensor·고장), `test_topics.py`(topic), `test_units.py`(실적 보관), `test_server.py`(OPC UA 주소 공간·method·한 번에 쓰기) | 무엇을 보장하는지 목록으로 보기 좋음 |
+| `simulator/main.py` | 1초마다 계산 → server에 쓰기 | 짧음 |
+| `simulator/control.py` | 고장·수리 명령을 MQTT로 보내는 작은 program | 짧음 |
+| `tests/` | `test_line.py`(흐름), `test_orders.py`(투입 순서·기동 handshake), `test_equipment.py`(sensor·고장), `test_topics.py`(topic), `test_units.py`(실적 보관), `test_server.py`(OPC UA 주소 공간·method·한 번에 쓰기) | 무엇을 보장하는지 목록으로 보기 좋음 |
 
 계산(`line.py`, `orders.py`, `equipment.py`, `units.py`)과 통신(`server.py`)을 나눠 둔 이유: 계산은 통신 없이도 test할 수 있어야 하기 때문이다 (AGENTS.md 규칙).
 

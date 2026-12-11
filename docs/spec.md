@@ -60,7 +60,7 @@ ISA-95 계층: `msdf`(기업) / `plant1`(site) / `{area}`(영역) / `line1`(line
 | `msdf/plant1/body/line1/BODY-01/launch` | gateway | mes-api | 차를 투입할 때 | 1 | X | 투입 보고 (D-21) |
 | `msdf/plant1/{area}/line1/{equipment}/cmd` | 운영자 CLI | simulator → gateway | event | 1 | X | 고장 주입·수리 명령 |
 | `msdf/plant1/{area}/line1/{equipment}/alarm` | ingest | (dashboard) | event | 1 | X | Rule alarm |
-| `msdf/plant1/mes/dispatch` | 운영자 CLI → mes-api(2주차) | simulator → gateway | 변경 시 | 1 | O | 투입 순서 하달 (다음에 투입할 차 목록, D-21) |
+| `msdf/plant1/mes/dispatch` | mes-api (운영자 CLI 하달은 2주차에 없앰) | simulator → gateway | 변경 시 | 1 | O | 투입 순서 하달 (다음에 투입할 차 목록, D-21) |
 | `msdf/plant1/sys/connection/{client_id}` | 각 client (끊김 시 broker가 LWT로) | ingest, mes-api(`simulator`), (dashboard) | 연결·종료 시 | 1 | O | 연결 상태 |
 
 - 구독 wildcard 예: 모든 계측 `msdf/plant1/+/line1/+/telemetry`, 모든 alarm `msdf/plant1/+/line1/+/alarm`.
@@ -167,7 +167,7 @@ QoS 1, retain. `boot_id`는 `simulator`의 `online: true`에만 있다 (gateway�
 
 ### OPC UA 연결과 gateway (D-20)
 gateway 도입 후 simulator는 OPC UA server만 열고 MQTT에 붙지 않는다. gateway가 OPC UA client이자 MQTT client로 둘을 잇는다.
-운영자 CLI(`python -m simulator.control`)는 지금처럼 MQTT로 `cmd`·`dispatch`를 발행하고, gateway가 받아 OPC UA로 전달한다.
+운영자 CLI(`python -m simulator.control`)는 지금처럼 MQTT로 `cmd`를 발행하고, gateway가 받아 OPC UA로 전달한다 (`dispatch`는 mes-api가 발행한다).
 
 ```
 simulator (OPC UA server) ◀──OPC UA──▶ gateway ◀──MQTT──▶ Mosquitto ◀──▶ ingest · 운영자 CLI · (mes-api, dashboard)
@@ -239,7 +239,7 @@ Objects
   - `ts`는 `Ts`를 UTC ISO 8601 ms `+00:00` 형식 문자열로 쓴다 (지금 simulator와 같은 형식). 나머지 값은 그대로 옮긴다.
   - QoS 0. MQTT가 끊겨 있는 동안의 telemetry는 버린다 (지금과 같다).
 - unit 전달 (simulator가 살아 있는 동안은 잃지 않는다)
-  - simulator는 unit event가 생길 때마다 `UnitSeq`를 1 올리고, 최근 `SIM_UNIT_BUFFER`(기본 1000)건을 memory에 둔다 (속도 10배에서 약 1.5시간분).
+  - simulator는 unit event가 생길 때마다 `UnitSeq`를 1 올리고, 최근 `SIM_UNIT_BUFFER`(기본 1000)건을 memory에 둔다 (속도 10배에서 launch·unit을 합쳐 약 45분분, free-run만이면 약 1.5시간분).
   - `FetchUnits(After)`: 순번이 `After`보다 큰 event를 오래된 순으로 최대 100건, JSON 배열 문자열로 돌려준다. 원소는 unit 또는 launch payload에 `unit_seq`와 `kind`(`unit`/`launch`)를 더한 것이다.
     gateway는 `unit_seq`·`kind`를 빼고 `kind`에 맞는 topic으로 그대로 발행한다 (QoS 1). launch와 unit이 같은 순번 체계를 쓰므로 한 차의 launch가 항상 unit보다 먼저 나간다.
   - gateway는 broker가 받았다고 확인(QoS 1 PUBACK)한 event까지만 자기 위치 `acked`를 올리고, 빈 배열이 올 때까지 다시 부른다.
@@ -336,8 +336,8 @@ module별 진행 상황의 원본은 이 표다 (README·roadmap에는 적지 �
 
 | module | folder | 상태 |
 |---|---|---|
-| line simulator | `simulator/` | 1주차 완료, UNS topic·line 흐름(buffer·대기 이유·`unit` event)·작업지시 하달(dispatch·기동 대기·CLI) 구현. OPC UA server로 전환(주소 공간·method·unit buffer, MQTT 직접 연결 제거, 기동 대기 10초) |
-| OPC UA gateway | `gateway/` | 구현 (§2 "OPC UA 연결과 gateway", D-20): telemetry·status·unit(최소 한 번)·cmd·dispatch 전달, connection 2종, 1초 재연결, `BootId`로 재시작 인식 |
+| line simulator | `simulator/` | 1주차 완료, UNS topic·line 흐름(buffer·대기 이유·`unit` event)·작업지시 하달(dispatch·기동 대기·CLI) 구현. OPC UA server로 전환(주소 공간·method·unit buffer, MQTT 직접 연결 제거). 차 1대 단위 투입(D-21): MES `unit_id` 목록 dispatch, 기동 handshake(`boot_id`), 이번 기동 투입 기억, launch event(`kind`). 기동 대기·CLI 하달 제거 |
+| OPC UA gateway | `gateway/` | 구현 (§2 "OPC UA 연결과 gateway", D-20): telemetry·status(`work_order_id` 포함)·unit·launch(최소 한 번, `kind`로 topic 선택)·cmd·dispatch(`units` 형식) 전달, connection 2종(`simulator` online에 `boot_id`), 1초 재연결, `BootId`로 재시작 인식 |
 | 수집·Rule engine | `ingest/` | 1주차 완료, spool·seq 누락 감지·LWT, UNS 구독·설비별 alarm topic·`idle_reason`·`work_order_id` 저장·`unit` → `production_unit` 저장 구현 |
 | MES API | `mes-api/` | 2주차. 설계(§6, D-21·D-23·D-25)만 됨 |
 | dashboard | `dashboard/` | 3주차 |

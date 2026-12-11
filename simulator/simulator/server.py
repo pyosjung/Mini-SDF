@@ -122,7 +122,7 @@ class LineServer:
             self._qn("FetchUnits"),
             uamethod(self._fetch_units),
             [_arg("After", V.Int64, "last unit_seq the caller has")],
-            [_arg("Units", V.String, "JSON array of unit payloads with unit_seq, oldest first, max 100")],
+            [_arg("Units", V.String, "JSON array of launch/unit payloads with unit_seq and kind, oldest first, max 100")],
         )
 
         lines: dict[str, Node] = {}

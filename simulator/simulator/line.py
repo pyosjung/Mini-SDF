@@ -1,8 +1,10 @@
-"""Line flow (docs/spec.md §1 라인 흐름). Pure logic, no I/O.
+"""Line flow (docs/spec.md §1 line 흐름). Pure logic, no I/O.
 
 Every unit passes all machines in LINE order. Between two machines sits a FIFO buffer.
-A machine takes one unit from the buffer in front of it (the first machine releases one from the
-work order queue), works on it for one cycle, then puts it into the buffer behind it.
+A machine takes one unit from the buffer in front of it (the first machine launches the next one
+of the MES launch sequence), works on it for one cycle, then puts it into the buffer behind it.
+
+Events (spec §2 launch, unit payload) carry `kind` ("launch" / "unit") for FetchUnits.
 """
 
 import random
@@ -35,7 +37,8 @@ class Line:
         self.released = 0  # n of the last unit_id
 
     def step(self, dt: float, now: datetime) -> tuple[list[dict], list[dict]]:
-        """Advance dt simulated seconds. Returns (telemetry payloads in LINE order, unit events).
+        """Advance dt simulated seconds. Returns (telemetry payloads in LINE order, launch and unit
+        events in the order they happened).
 
         Machines are processed last to first, so space freed downstream in this step can be
         used by the machine in front of it in the same step."""
@@ -59,7 +62,7 @@ class Line:
         m = self.machines[i]
         while True:
             if m.unit is None:
-                unit = self._take(i)
+                unit = self._take(i, now, events)
                 if unit is None:
                     m.set_idle(IdleReason.NO_ORDER if i == 0 else IdleReason.STARVED)
                     return
@@ -84,7 +87,7 @@ class Line:
             # Loop: take the next unit and spend the time left over (0 is fine: it is loaded and
             # shows RUN). Each pass hands over one unit or returns, so the loop always ends.
 
-    def _take(self, i: int) -> Unit | None:
+    def _take(self, i: int, now: datetime, events: list[dict]) -> Unit | None:
         if i > 0:
             buf = self.buffers[i - 1]
             return buf.popleft() if buf else None
@@ -92,17 +95,34 @@ class Line:
         if release is None:
             return None
         self.released += 1
-        return Unit(f"{self.boot_id}-{self.released}", release.work_order_id, release.vehicle_model)
+        if release.unit_id is None:  # free-run: the simulator names it, no launch event
+            return Unit(f"{self.boot_id}-{self.released}", None, None)
+        unit = Unit(release.unit_id, release.work_order_id, release.vehicle_model)
+        events.append(self._launch(unit, self.machines[0], now))
+        return unit
 
     def _can_pass(self, i: int) -> bool:
         if i == len(self.machines) - 1:
             return True  # leaves the line
         return len(self.buffers[i]) < self.capacities[i]
 
+    def _launch(self, unit: Unit, m: Equipment, now: datetime) -> dict:
+        """launch payload (docs/spec.md §2): one per MES unit, when the first machine takes it."""
+        return {
+            "kind": "launch",
+            "ts": now.isoformat(timespec="milliseconds"),
+            "unit_id": unit.unit_id,
+            "work_order_id": unit.work_order_id,
+            "vehicle_model": unit.vehicle_model,
+            "equipment": m.spec.code,
+            "boot_id": self.boot_id,
+        }
+
     @staticmethod
     def _event(unit: Unit, m: Equipment, result: str, now: datetime) -> dict:
         """unit payload (docs/spec.md §2): one per unit, when it leaves the line."""
         return {
+            "kind": "unit",
             "ts": now.isoformat(timespec="milliseconds"),
             "unit_id": unit.unit_id,
             "work_order_id": unit.work_order_id,

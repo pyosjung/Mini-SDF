@@ -58,8 +58,5 @@ class Settings:
     # Simulated seconds per real second. 10 → a 50 s cycle completes every 5 real seconds.
     speed: float = float(os.getenv("SIM_SPEED", "10"))
     seed: int = int(os.getenv("SIM_SEED", "42"))
-    # No work order to release: true → keep releasing units with work_order_id null, false → NO_ORDER.
+    # Nothing to launch: true → keep launching units with work_order_id null, false → NO_ORDER.
     free_run: bool = env_flag("SIM_FREE_RUN", True)
-    # Real seconds after startup during which nothing is released and the latest dispatch wins.
-    # 10 s: gateway reconnect + forwarding the remembered dispatch + MES re-publish must fit (D-20).
-    dispatch_grace_s: float = float(os.getenv("SIM_DISPATCH_GRACE_S", "10"))
