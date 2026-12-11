@@ -1,8 +1,7 @@
 """UNS topics (docs/spec.md §2) and the CLI helpers that use them."""
 
 import pytest
-from simulator.control import cmd_topic, current_orders
-from simulator.orders import Order
+from simulator.control import cmd_topic
 from simulator.topics import CMD_FILTER, DISPATCH_TOPIC, area, connection_topic, equipment_topic
 
 
@@ -25,14 +24,3 @@ def test_non_equipment_topics():
 def test_cli_finds_cmd_topic_from_equipment_code():
     assert cmd_topic("BODY-01") == "msdf/plant1/body/line1/BODY-01/cmd"
     assert cmd_topic("NOPE-01") is None
-
-
-def test_current_orders_from_retained_dispatch():
-    assert current_orders(None) == []
-    body = b'{"ts": "x", "orders": [{"work_order_id": 17, "vehicle_model": "A", "quantity": 3, "remaining": 2}]}'
-    assert current_orders(body) == [Order(17, "A", 3, 2)]
-
-
-def test_current_orders_refuses_invalid_retained_dispatch():
-    with pytest.raises(ValueError):
-        current_orders(b"garbage")

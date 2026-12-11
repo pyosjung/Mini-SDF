@@ -23,14 +23,15 @@ def handle_command(line: Line, payload: dict) -> str:
 
 
 def handle_dispatch(line: Line, payload: bytes) -> str:
-    """Apply a dispatch message (the full release queue); returns a human-readable result."""
+    """Apply a dispatch message (the full launch sequence); returns a human-readable result."""
     try:
         data = json.loads(payload)
     except (json.JSONDecodeError, UnicodeDecodeError):
         data = None
-    orders = parse_dispatch(data)
-    if orders is None:
+    dispatch = parse_dispatch(data)
+    if dispatch is None:
         return "invalid dispatch payload ignored"
-    line.orders.apply(orders)
-    phase = "queued until startup grace ends" if not line.orders.started else "applied"
-    return f"dispatch {phase}: " + (", ".join(f"#{o.work_order_id}x{o.remaining}" for o in orders) or "empty")
+    if not line.orders.apply(dispatch):
+        return f"dispatch for boot {dispatch.boot_id} not used (this boot is {line.boot_id}): waiting for MES"
+    head = ", ".join(u.unit_id for u in dispatch.units[:3]) + (" ..." if len(dispatch.units) > 3 else "")
+    return f"dispatch applied: {len(dispatch.units)} units ({line.orders.waiting()} not launched yet) {head}".rstrip()

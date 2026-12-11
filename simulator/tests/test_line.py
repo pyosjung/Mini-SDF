@@ -1,5 +1,6 @@
-"""Line flow (docs/spec.md §1 라인 흐름, §2 unit payload)."""
+"""Line flow (docs/spec.md §1 line 흐름, §2 launch·unit payload)."""
 
+import json
 import re
 from datetime import datetime, timezone
 
@@ -10,7 +11,7 @@ from simulator.line import Line
 from simulator.commands import handle_command, handle_dispatch
 from simulator.main import boot_id, build_line
 from simulator.config import Settings
-from simulator.orders import Order, OrderQueue
+from simulator.orders import Dispatch, OrderQueue, PlannedUnit
 
 NOW = datetime(2026, 12, 8, 9, 0, 0, tzinfo=timezone.utc)
 
@@ -19,20 +20,29 @@ def spec(code, process="P", cycle=10.0, ng_rate=0.0):
     return EquipmentSpec(code, process, code, cycle, 2.0, 10.0, ng_rate)
 
 
+def units(n, wo=17, model="AVANTE"):
+    return [PlannedUnit(f"U{i:09d}", wo, model) for i in range(1, n + 1)]
+
+
 def make(specs, caps=None, free_run=True, orders=None, seed=1):
-    q = OrderQueue(free_run=free_run)
-    q.start()
+    q = OrderQueue(free_run=free_run, boot_id="B")
     if orders:
-        q.apply(orders)
+        assert q.apply(Dispatch("B", orders))
     caps = caps if caps is not None else [1] * (len(specs) - 1)
     return Line(specs, caps, q, boot_id="B", seed=seed)
 
 
-def run(line, steps, dt=1.0):
+def run_all(line, steps, dt=1.0):
+    """launch and unit events, in order."""
     events = []
     for _ in range(steps):
         events += line.step(dt, NOW)[1]
     return events
+
+
+def run(line, steps, dt=1.0):
+    """unit events only (units leaving the line)."""
+    return [e for e in run_all(line, steps, dt) if e["kind"] == "unit"]
 
 
 def state(line, i):
@@ -58,7 +68,7 @@ def test_line_needs_one_capacity_per_gap():
 
 
 def test_unit_passes_every_machine_in_order_and_leaves_good_from_last():
-    line = make([spec("A"), spec("B"), spec("C")], orders=[Order(17, "AVANTE", 1, 1)], free_run=False)
+    line = make([spec("A"), spec("B"), spec("C")], orders=units(1), free_run=False)
     seen = []
     for _ in range(40):
         line.step(1.0, NOW)
@@ -71,12 +81,13 @@ def test_unit_passes_every_machine_in_order_and_leaves_good_from_last():
 
 
 def test_good_event_payload_matches_spec():
-    line = make([spec("A"), spec("B")], orders=[Order(17, "AVANTE", 1, 1)], free_run=False)
+    line = make([spec("A"), spec("B")], orders=units(1), free_run=False)
     events = run(line, 25)
     assert events == [
         {
+            "kind": "unit",
             "ts": "2026-12-08T09:00:00.000+00:00",
-            "unit_id": "B-1",
+            "unit_id": "U000000001",
             "work_order_id": 17,
             "vehicle_model": "AVANTE",
             "equipment": "B",
@@ -175,7 +186,7 @@ def test_down_holds_unit_blocks_upstream_and_starves_downstream():
 
 
 def test_repair_continues_remaining_work_on_held_unit():
-    line = make([spec("A", cycle=100)], free_run=False, orders=[Order(1, "M", 1, 1)])
+    line = make([spec("A", cycle=100)], free_run=False, orders=units(1, wo=1, model="M"))
     m = line.machines[0]
     run(line, 40)  # 40 % done
     m.status = Status.DOWN  # stop with the unit inside
@@ -194,7 +205,7 @@ def test_repair_continues_remaining_work_on_held_unit():
 
 
 def test_ng_unit_leaves_at_judging_machine_and_does_not_go_further():
-    line = make([spec("A", ng_rate=1.0), spec("B")], free_run=False, orders=[Order(9, "M", 1, 1)])
+    line = make([spec("A", ng_rate=1.0), spec("B")], free_run=False, orders=units(1, wo=9, model="M"))
     events = run(line, 40)
     assert [(e["equipment"], e["result"]) for e in events] == [("A", "NG")]
     assert line.machines[0].ng_total == 1 and line.machines[0].good_total == 0
@@ -214,15 +225,14 @@ def test_counts_match_events():
 
 def test_unit_id_is_boot_id_and_release_number():
     assert boot_id(NOW) == "20261208090000"
-    line = build_line(Settings(), NOW)
-    line.orders.start()
+    line = build_line(Settings(), NOW)  # SIM_FREE_RUN default true
     run(line, 1)
     assert line.machines[0].unit.unit_id == "20261208090000-1"
     assert all(re.fullmatch(r"\d{14}-\d+", e["unit_id"]) for e in run(line, 2000, dt=10.0))
 
 
 def test_telemetry_work_order_id_is_unit_on_machine():
-    line = make([spec("A", cycle=100)], free_run=False, orders=[Order(17, "M", 1, 1)])
+    line = make([spec("A", cycle=100)], free_run=False, orders=units(1, model="M"))
     tele, _ = line.step(1.0, NOW)
     assert tele[0]["work_order_id"] == 17
     tele, _ = line.step(100.0, NOW)
@@ -247,12 +257,79 @@ def test_handle_command():
     assert "unknown command" in handle_command(line, {"command": "explode", "equipment": "BODY-01"})
 
 
+def dispatch_body(boot, unit_ids, wo=17):
+    return json.dumps(
+        {"ts": "x", "boot_id": boot, "units": [{"unit_id": u, "work_order_id": wo, "vehicle_model": "A"} for u in unit_ids]}
+    ).encode()
+
+
 def test_handle_dispatch_applies_valid_and_ignores_invalid():
-    line = build_line(Settings(), NOW)
-    line.orders.start()
-    body = b'{"ts": "x", "orders": [{"work_order_id": 17, "vehicle_model": "A", "quantity": 3, "remaining": 3}]}'
-    assert "applied" in handle_dispatch(line, body)
-    assert line.orders.left(17) == 3
+    line = build_line(Settings(free_run=False), NOW)
+    assert "applied: 2 units" in handle_dispatch(line, dispatch_body(line.boot_id, ["U1", "U2"]))
+    assert line.orders.waiting() == 2
     assert "invalid" in handle_dispatch(line, b"not json")
-    assert "invalid" in handle_dispatch(line, b'{"orders": [{"work_order_id": 18}]}')
-    assert line.orders.left(17) == 3
+    assert "invalid" in handle_dispatch(line, b'{"units": [{"unit_id": "U3"}]}')
+    assert line.orders.waiting() == 2  # an invalid message changes nothing
+
+
+def test_handle_dispatch_for_another_boot_launches_nothing():
+    line = build_line(Settings(free_run=False), NOW)
+    result = handle_dispatch(line, dispatch_body("20261208080000", ["U1"]))
+    assert "not used" in result and "waiting for MES" in result
+    run(line, 3)
+    assert state(line, 0) == ("IDLE", "NO_ORDER")
+
+
+# ----- launch (spec §2 launch payload, D-21) -----
+
+
+def test_launch_event_payload_matches_spec():
+    line = make([spec("A"), spec("B")], orders=units(1), free_run=False)
+    events = run_all(line, 1)
+    assert events == [
+        {
+            "kind": "launch",
+            "ts": "2026-12-08T09:00:00.000+00:00",
+            "unit_id": "U000000001",
+            "work_order_id": 17,
+            "vehicle_model": "AVANTE",
+            "equipment": "A",
+            "boot_id": "B",
+        }
+    ]
+
+
+def test_launch_comes_before_unit_event_of_same_unit_and_ids_are_mes_ids():
+    line = make([spec("A"), spec("B")], orders=units(3), free_run=False)
+    events = run_all(line, 200)
+    ids = ["U000000001", "U000000002", "U000000003"]
+    assert [e["unit_id"] for e in events if e["kind"] == "launch"] == ids  # dispatch order
+    assert sorted(e["unit_id"] for e in events if e["kind"] == "unit") == ids
+    for uid in ids:
+        kinds = [e["kind"] for e in events if e["unit_id"] == uid]
+        assert kinds == ["launch", "unit"]
+
+
+def test_free_run_units_send_no_launch():
+    line = make([spec("A")], free_run=True)
+    events = run_all(line, 25)
+    assert events and all(e["kind"] == "unit" for e in events)
+
+
+def test_cancelled_unit_is_not_launched_but_unit_on_line_finishes():
+    line = make([spec("A", cycle=10), spec("B", cycle=10)], orders=units(3), free_run=False)
+    run_all(line, 1)  # U1 launched
+    line.orders.apply(Dispatch("B", units(3)[2:]))  # U2 cancelled, U3 still wanted
+    events = run_all(line, 100)
+    assert [e["unit_id"] for e in events if e["kind"] == "launch"] == ["U000000003"]
+    assert sorted(e["unit_id"] for e in events if e["kind"] == "unit") == ["U000000001", "U000000003"]
+
+
+def test_old_list_sent_again_does_not_launch_twice():
+    line = make([spec("A"), spec("B")], orders=units(2), free_run=False)
+    events = run_all(line, 30)
+    line.orders.apply(Dispatch("B", units(2)))  # MES has not processed the launches yet
+    events += run_all(line, 100)
+    launches = [e["unit_id"] for e in events if e["kind"] == "launch"]
+    assert launches == ["U000000001", "U000000002"]
+    assert state(line, 0) == ("IDLE", "NO_ORDER")

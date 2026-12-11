@@ -15,7 +15,8 @@ TELEMETRY = "msdf/plant1/assy/line1/ASSY-03/telemetry"
 STATUS = "msdf/plant1/assy/line1/ASSY-03/status"
 UNIT = "msdf/plant1/assy/line1/ASSY-03/unit"
 SIM_CONNECTION = "msdf/plant1/sys/connection/simulator"
-DISPATCH = b'{"ts": "x", "orders": [{"work_order_id": 17, "vehicle_model": "AVANTE", "quantity": 5, "remaining": 5}]}'
+LAUNCH = "msdf/plant1/body/line1/BODY-01/launch"
+DISPATCH = b'{"ts": "x", "boot_id": "B1", "units": [{"unit_id": "U000000001", "work_order_id": 17, "vehicle_model": "AVANTE"}]}'
 
 
 class FakeMqtt:
@@ -79,6 +80,7 @@ def test_telemetry_status_and_simulator_connection():
         await eventually(lambda: mqtt.on(SIM_CONNECTION))
         topic, payload, qos, retain = mqtt.on(SIM_CONNECTION)[-1]
         assert payload["client"] == "simulator" and payload["online"] is True and qos == 1 and retain
+        assert payload["boot_id"] == "B1"  # MES learns of simulator restarts from it (spec §6)
 
         await sim.tick("ASSY-03", Status="IDLE", IdleReason="STARVED")
         await eventually(lambda: mqtt.on(TELEMETRY))
@@ -88,7 +90,8 @@ def test_telemetry_status_and_simulator_connection():
         assert t["ts"] == "2026-12-08T09:00:01.000+00:00"
         assert t["idle_reason"] == "STARVED" and t["work_order_id"] is None and t["cycle_time_s"] is None
         assert mqtt.on(STATUS)[0][1:] == (
-            {"ts": t["ts"], "equipment": "ASSY-03", "status": "IDLE", "idle_reason": "STARVED"}, 1, True,
+            {"ts": t["ts"], "equipment": "ASSY-03", "status": "IDLE", "idle_reason": "STARVED", "work_order_id": None},
+            1, True,
         )
 
         await sim.tick("ASSY-03", Status="IDLE", IdleReason="STARVED")  # same status: telemetry only
@@ -142,10 +145,14 @@ def test_dispatch_is_remembered_and_passed_on_every_session():
         await sim.start()
         await eventually(lambda: sim.dispatches == [DISPATCH.decode()])
 
-        empty = b'{"ts": "y", "orders": []}'
+        old_format = b'{"ts": "y", "orders": []}'  # before D-21: not a dispatch any more
+        await bridge.handle(("dispatch", old_format))
+        assert bridge.dispatch == DISPATCH.decode()
+
+        empty = b'{"ts": "y", "boot_id": "B1", "units": []}'
         await bridge.handle(("dispatch", empty))  # with a session: passed at once
         assert sim.dispatches[-1] == empty.decode()
-        assert bridge.dispatch == empty.decode()  # an empty orders list is what clears it
+        assert bridge.dispatch == empty.decode()  # an empty units list is what clears it
 
     run(scenario, start_server=False)
 
@@ -159,7 +166,8 @@ def test_units_forwarded_at_least_once_and_acked_only_after_puback(caplog):
         published = [m[1]["unit_id"] for m in mqtt.on(UNIT)]
         assert published == ["B1-1", "B1-2", "B1-3", "B1-3"]  # the unacknowledged one again
         _, payload, qos, retain = mqtt.on(UNIT)[0]
-        assert "unit_seq" not in payload and payload["result"] == "GOOD" and (qos, retain) == (1, False)
+        assert "unit_seq" not in payload and "kind" not in payload and payload["result"] == "GOOD"
+        assert (qos, retain) == (1, False)
 
         # MQTT down: nothing is fetched or acknowledged; after reconnect it is sent
         mqtt.connected = False
@@ -201,6 +209,7 @@ def test_simulator_restart_resets_positions_and_reapplies_dispatch():
         await restarted.start()
         try:
             await eventually(lambda: mqtt.on(SIM_CONNECTION)[-1][1]["online"] is True)
+            assert mqtt.on(SIM_CONNECTION)[-1][1]["boot_id"] == "B2"
             assert restarted.dispatches == [DISPATCH.decode()]  # remembered dispatch passed before online
             assert bridge.state.boot_id == "B2" and bridge.state.acked == 0
             await restarted.tick("ASSY-03")  # seq 1 again
@@ -210,5 +219,33 @@ def test_simulator_restart_resets_positions_and_reapplies_dispatch():
             assert restarted.calls == []
         finally:
             await restarted.stop()
+
+    run(scenario)
+
+
+def test_launch_and_unit_go_to_their_topics_in_unit_seq_order(caplog):
+    launch = {"kind": "launch", "ts": "t", "unit_id": "U000000001", "work_order_id": 17,
+              "vehicle_model": "AVANTE", "equipment": "BODY-01", "boot_id": "B1"}
+    unit = {"kind": "unit", "ts": "t", "unit_id": "U000000001", "work_order_id": 17,
+            "vehicle_model": "AVANTE", "equipment": "ASSY-03", "result": "GOOD"}
+
+    async def scenario(sim, mqtt, bridge):
+        await eventually(lambda: bridge.session is not None)
+        with caplog.at_level(logging.WARNING, logger="gateway"):
+            await sim.add_events(launch, {**unit, "kind": "scrap"}, {**unit, "equipment": "NOPE-01"}, unit)
+            await eventually(lambda: bridge.state.acked == 4)
+        assert [m[0] for m in mqtt.messages if m[0] in (LAUNCH, UNIT)] == [LAUNCH, UNIT]  # launch first
+        assert mqtt.on(LAUNCH)[0][1:] == ({k: v for k, v in launch.items() if k != "kind"}, 1, False)
+        assert "unit_seq 2 skipped" in caplog.text and "unit_seq 3 skipped" in caplog.text
+
+    run(scenario)
+
+
+def test_unroutable_batch_is_acked_without_publishing():
+    async def scenario(sim, mqtt, bridge):
+        await eventually(lambda: bridge.session is not None)
+        await sim.add_events({"kind": "scrap", "equipment": "ASSY-03"})
+        await eventually(lambda: bridge.state.acked == 1)
+        assert mqtt.on(UNIT) == [] and mqtt.on(LAUNCH) == []
 
     run(scenario)

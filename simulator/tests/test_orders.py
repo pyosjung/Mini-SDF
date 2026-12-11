@@ -1,160 +1,170 @@
-"""Work order queue and dispatch rules (docs/spec.md §2 dispatch payload)."""
+"""Launch sequence and dispatch rules (docs/spec.md §2 dispatch payload, D-21)."""
 
 import pytest
-from simulator.orders import Order, OrderQueue, Release, append_order, dispatch_payload, parse_dispatch
+from simulator.orders import FREE_RUN, Dispatch, OrderQueue, PlannedUnit, Release, parse_dispatch
+
+BOOT = "20261210090000"
+OLD_BOOT = "20261210080000"
 
 
-def o(wo, remaining, quantity=100, model="AVANTE"):
-    return Order(wo, model, quantity, remaining)
+def pu(n, wo=17, model="AVANTE"):
+    return PlannedUnit(f"U{n:09d}", wo, model)
+
+
+def rel(n, wo=17, model="AVANTE"):
+    return Release(f"U{n:09d}", wo, model)
 
 
 def take(q, n):
     return [q.next_release() for _ in range(n)]
 
 
-def started(free_run=False):
-    q = OrderQueue(free_run=free_run)
-    q.start()
-    return q
+def queue(free_run=False):
+    return OrderQueue(free_run=free_run, boot_id=BOOT)
 
 
-def test_releases_in_dispatch_order_and_stops_at_remaining():
-    q = started()
-    q.apply([o(17, 2), o(18, 1, model="SONATA")])
-    assert take(q, 4) == [Release(17, "AVANTE"), Release(17, "AVANTE"), Release(18, "SONATA"), None]
+def raw(units, boot=BOOT):
+    return {"ts": "x", "boot_id": boot, "units": units}
 
 
-def test_new_order_uses_remaining_not_quantity():
-    q = started()
-    q.apply([o(17, 63)])
-    assert q.left(17) == 63
+def u(n, wo=17, model="AVANTE"):
+    return {"unit_id": f"U{n:09d}", "work_order_id": wo, "vehicle_model": model}
 
 
-def test_remaining_zero_releases_nothing():
-    q = started()
-    q.apply([o(17, 0)])
+# ----- launch order -----
+
+
+def test_launches_in_list_order_then_no_order():
+    q = queue()
+    q.apply(Dispatch(BOOT, [pu(1), pu(2, wo=18, model="SONATA")]))
+    assert take(q, 3) == [rel(1), rel(2, wo=18, model="SONATA"), None]
+
+
+def test_nothing_launched_before_any_dispatch():
+    assert queue().next_release() is None
+
+
+def test_same_list_sent_again_launches_nothing_twice():
+    q = queue()
+    q.apply(Dispatch(BOOT, [pu(1), pu(2)]))
+    assert q.next_release() == rel(1)
+    assert q.apply(Dispatch(BOOT, [pu(1), pu(2)]))  # MES has not processed the launch of U1 yet
+    assert take(q, 2) == [rel(2), None]
+    assert q.launched("U000000001") and q.launched("U000000002")
+
+
+def test_newer_list_without_launched_unit_continues():
+    q = queue()
+    q.apply(Dispatch(BOOT, [pu(1), pu(2)]))
+    q.next_release()
+    q.apply(Dispatch(BOOT, [pu(2), pu(3)]))  # MES processed the launch of U1
+    assert take(q, 3) == [rel(2), rel(3), None]
+
+
+def test_unit_missing_from_latest_list_is_cancelled():
+    q = queue()
+    q.apply(Dispatch(BOOT, [pu(1), pu(2), pu(3)]))
+    q.apply(Dispatch(BOOT, [pu(1), pu(3)]))
+    assert take(q, 3) == [rel(1), rel(3), None]
+
+
+def test_empty_list_clears_the_queue():
+    q = queue()
+    q.apply(Dispatch(BOOT, [pu(1)]))
+    q.apply(Dispatch(BOOT, []))
+    assert q.next_release() is None and q.waiting() == 0
+
+
+def test_returned_wip_put_back_in_front_is_launched_first():
+    # spec §6: MES puts units lost by a restart (relaunch_count > 0) before the rest
+    q = queue()
+    q.apply(Dispatch(BOOT, [pu(7), pu(1), pu(2)]))
+    assert take(q, 3) == [rel(7), rel(1), rel(2)]
+
+
+def test_waiting_counts_units_not_launched_yet():
+    q = queue()
+    q.apply(Dispatch(BOOT, [pu(1), pu(2), pu(3)]))
+    q.next_release()
+    assert q.waiting() == 2
+
+
+# ----- boot handshake (spec §2 dispatch "재시작") -----
+
+
+def test_list_for_another_boot_is_not_used():
+    q = queue()
+    assert not q.apply(Dispatch(OLD_BOOT, [pu(1)]))
+    assert q.next_release() is None and q.waiting() == 0
+
+
+def test_list_without_boot_is_not_used():
+    q = queue()
+    assert not q.apply(Dispatch(None, [pu(1)]))
     assert q.next_release() is None
 
 
-def test_known_order_ignores_remaining_in_later_dispatch():
-    q = started()
-    q.apply([o(17, 5)])
-    take(q, 2)  # 2 units on the line, MES has no result yet: it still says remaining 5
-    q.apply([o(17, 5)])
-    assert q.left(17) == 3  # units on the line are not released twice
+def test_list_for_another_boot_replaces_a_valid_one():
+    # dispatch is a state: the latest message wins, even when it cannot be used
+    q = queue()
+    q.apply(Dispatch(BOOT, [pu(1), pu(2)]))
+    q.apply(Dispatch(OLD_BOOT, [pu(2)]))
+    assert q.next_release() is None
 
 
-def test_same_dispatch_twice_gives_same_result():
-    q = started()
-    q.apply([o(17, 5), o(18, 3)])
-    q.apply([o(17, 5), o(18, 3)])
-    assert q.left(17) == 5 and q.left(18) == 3
+def test_own_boot_after_old_boot_starts_launching():
+    q = queue()
+    q.apply(Dispatch(OLD_BOOT, [pu(1), pu(2)]))  # old retained / remembered by the gateway
+    assert q.next_release() is None
+    assert q.apply(Dispatch(BOOT, [pu(2)]))  # MES finished the old boot: U1 was completed
+    assert take(q, 2) == [rel(2), None]
 
 
-def test_order_removed_from_dispatch_is_not_released():
-    q = started()
-    q.apply([o(17, 5), o(18, 3)])
-    q.apply([o(18, 3)])  # 17 cancelled
-    assert take(q, 4) == [Release(18, "AVANTE")] * 3 + [None]
+def test_free_run_ignores_boot_and_fills_gaps():
+    q = queue(free_run=True)
+    assert q.next_release() == FREE_RUN
+    q.apply(Dispatch(OLD_BOOT, [pu(1)]))
+    assert q.next_release() == FREE_RUN
+    q.apply(Dispatch(BOOT, [pu(1)]))
+    assert take(q, 2) == [rel(1), FREE_RUN]
 
 
-def test_order_appended_later_is_released_after_earlier_ones():
-    q = started()
-    q.apply([o(17, 1)])
-    q.apply([o(17, 1), o(18, 1)])
-    assert take(q, 2) == [Release(17, "AVANTE"), Release(18, "AVANTE")]
+# ----- payload validation -----
 
 
-def test_nothing_released_during_startup_grace():
-    q = OrderQueue(free_run=True)
-    q.apply([o(17, 5)])
-    assert q.next_release() is None  # not even a free-run unit
+def test_parse_valid_dispatch():
+    d = parse_dispatch(raw([u(1), u(2, wo=18, model="SONATA")]))
+    assert d == Dispatch(BOOT, [pu(1), pu(2, wo=18, model="SONATA")])
 
 
-def test_grace_uses_last_dispatch_only():
-    # spec example: 100 ordered, 60 done; old retained says 100, MES re-publish says 40
-    q = OrderQueue(free_run=False)
-    q.apply([o(17, 100)])
-    q.apply([o(17, 40)])
-    q.start()
-    assert q.left(17) == 40
-
-
-def test_grace_dispatch_replaces_whole_list():
-    q = OrderQueue(free_run=False)
-    q.apply([o(17, 5), o(18, 5)])
-    q.apply([o(18, 2)])
-    q.start()
-    assert q.left(17) == 0 and q.left(18) == 2
-
-
-def test_known_rule_applies_after_grace():
-    q = OrderQueue(free_run=False)
-    q.apply([o(17, 40)])
-    q.start()
-    q.apply([o(17, 100)])  # stale value after start: ignored
-    assert q.left(17) == 40
-
-
-def test_free_run_releases_units_without_work_order():
-    q = started(free_run=True)
-    assert q.next_release() == Release(None, None)
-
-
-def test_free_run_off_gives_no_order():
-    assert started(free_run=False).next_release() is None
-
-
-def test_free_run_comes_after_work_orders():
-    q = started(free_run=True)
-    q.apply([o(17, 1)])
-    assert take(q, 2) == [Release(17, "AVANTE"), Release(None, None)]
-
-
-def test_parse_dispatch_valid():
-    data = {
-        "ts": "2026-12-08T09:00:00.000+00:00",
-        "orders": [{"work_order_id": 17, "vehicle_model": "AVANTE", "quantity": 100, "remaining": 63}],
-    }
-    assert parse_dispatch(data) == [o(17, 63)]
-    assert parse_dispatch({"ts": "x", "orders": []}) == []
+def test_parse_null_boot_and_empty_units():
+    assert parse_dispatch(raw([], boot=None)) == Dispatch(None, [])
+    assert parse_dispatch({"units": []}) == Dispatch(None, [])  # boot_id missing = null
 
 
 @pytest.mark.parametrize(
-    "orders",
+    "data",
     [
         None,
-        "x",
-        [{"work_order_id": "17", "vehicle_model": "A", "quantity": 1, "remaining": 1}],
-        [{"work_order_id": True, "vehicle_model": "A", "quantity": 1, "remaining": 1}],
-        [{"work_order_id": 17, "vehicle_model": "", "quantity": 1, "remaining": 1}],
-        [{"work_order_id": 17, "vehicle_model": "A", "quantity": 0, "remaining": 0}],
-        [{"work_order_id": 17, "vehicle_model": "A", "quantity": 5, "remaining": 6}],
-        [{"work_order_id": 17, "vehicle_model": "A", "quantity": 5, "remaining": -1}],
-        [{"work_order_id": 17, "vehicle_model": "A", "quantity": 5}],
-        [{"work_order_id": 17, "vehicle_model": "A", "quantity": 5, "remaining": 5}] * 2,  # duplicate id
-        [{"work_order_id": 17, "vehicle_model": "A", "quantity": 5, "remaining": 5}, "bad"],
+        [],
+        {"ts": "x"},  # no units
+        {"units": {}},
+        raw([u(1)], boot=20261210090000),  # boot_id must be a string
+        raw(["U1"]),
+        raw([{"work_order_id": 17, "vehicle_model": "A"}]),  # no unit_id
+        raw([{**u(1), "unit_id": ""}]),
+        raw([{**u(1), "unit_id": 1}]),
+        raw([{**u(1), "work_order_id": "17"}]),
+        raw([{**u(1), "work_order_id": True}]),
+        raw([{**u(1), "work_order_id": None}]),  # MES units always have a work order
+        raw([{**u(1), "vehicle_model": ""}]),
+        raw([u(1), u(1)]),  # same unit twice
+        {"ts": "x", "orders": []},  # old (before D-21) format
     ],
 )
-def test_parse_dispatch_rejects_invalid(orders):
-    assert parse_dispatch({"orders": orders}) is None
+def test_parse_rejects_invalid_dispatch(data):
+    assert parse_dispatch(data) is None
 
 
-def test_parse_dispatch_rejects_non_object():
-    assert parse_dispatch([1]) is None and parse_dispatch(None) is None
-
-
-def test_append_order_adds_at_end_with_full_remaining():
-    assert append_order([o(17, 3)], 18, "SONATA", 50) == [o(17, 3), Order(18, "SONATA", 50, 50)]
-
-
-def test_append_order_rejects_duplicate_and_non_positive():
-    with pytest.raises(ValueError):
-        append_order([o(17, 3)], 17, "AVANTE", 10)
-    with pytest.raises(ValueError):
-        append_order([], 18, "AVANTE", 0)
-
-
-def test_dispatch_payload_round_trip():
-    orders = [o(17, 63), Order(18, "SONATA", 50, 50)]
-    assert parse_dispatch(dispatch_payload(orders, "2026-12-08T09:00:00.000+00:00")) == orders
+def test_one_bad_unit_rejects_whole_message():
+    assert parse_dispatch(raw([u(1), {"unit_id": "U2"}])) is None

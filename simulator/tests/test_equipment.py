@@ -13,8 +13,7 @@ NOW = datetime(2026, 12, 8, tzinfo=timezone.utc)
 
 def solo(code="ASSY-02", seed=1):
     spec = next(s for s in LINE if s.code == code)
-    orders = OrderQueue(free_run=True)
-    orders.start()
+    orders = OrderQueue(free_run=True, boot_id="B")
     line = Line([spec], [], orders, boot_id="B", seed=seed)
     return line, line.machines[0]
 

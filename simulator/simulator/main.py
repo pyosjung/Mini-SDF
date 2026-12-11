@@ -6,7 +6,6 @@ The gateway connects to it and bridges to MQTT; the simulator itself no longer u
 import asyncio
 import logging
 import signal
-import time
 from datetime import datetime, timezone
 
 from .config import LINE, Settings, buffer_capacities
@@ -19,16 +18,18 @@ log = logging.getLogger("simulator")
 
 
 def boot_id(now: datetime) -> str:
-    """Startup time YYYYMMDDHHMMSS (UTC): prefix of unit_id, so ids never repeat across restarts."""
+    """Startup time YYYYMMDDHHMMSS (UTC). MES uses it for the boot handshake; free-run unit ids
+    start with it, so they never repeat across restarts."""
     return now.astimezone(timezone.utc).strftime("%Y%m%d%H%M%S")
 
 
 def build_line(settings: Settings, now: datetime) -> Line:
+    boot = boot_id(now)
     return Line(
         LINE,
         buffer_capacities(LINE),
-        OrderQueue(free_run=settings.free_run),
-        boot_id=boot_id(now),
+        OrderQueue(free_run=settings.free_run, boot_id=boot),
+        boot_id=boot,
         seed=settings.seed,
     )
 
@@ -40,22 +41,17 @@ async def run(settings: Settings, stop: asyncio.Event) -> None:
     )
     dt = settings.tick_s * settings.speed
     async with server:
-        started_at = time.monotonic()
         log.info(
-            "OPC UA server %s (boot %s): %d machines, tick=%.1fs, speed=x%.0f, free_run=%s, dispatch grace %.0fs",
+            "OPC UA server %s (boot %s): %d machines, tick=%.1fs, speed=x%.0f, free_run=%s",
             settings.opcua_endpoint,
             line.boot_id,
             len(line.machines),
             settings.tick_s,
             settings.speed,
             settings.free_run,
-            settings.dispatch_grace_s,
         )
         while not stop.is_set():
             now = datetime.now(timezone.utc)
-            if not line.orders.started and time.monotonic() - started_at >= settings.dispatch_grace_s:
-                line.orders.start()
-                log.info("startup grace over: releasing units")
             telemetry, units = line.step(dt, now)
             await server.publish_tick(now, telemetry, units)
             try:

@@ -17,6 +17,7 @@ from .payloads import (
     SEQ_INDEX,
     connection_payload,
     dispatch_text,
+    event_message,
     parse_cmd,
     parse_units,
     status_payload,
@@ -158,7 +159,9 @@ class Bridge:
 
     def _publish_connection(self) -> None:
         if self.mqtt.is_connected():
-            payload = connection_payload(SIMULATOR_CLIENT, self.simulator_online, datetime.now(timezone.utc))
+            payload = connection_payload(
+                SIMULATOR_CLIENT, self.simulator_online, datetime.now(timezone.utc), self.state.boot_id
+            )
             self.mqtt.publish(connection_topic(SIMULATOR_CLIENT), payload, qos=1, retain=True)
 
     # ----- telemetry and status: OPC UA → MQTT -----
@@ -210,8 +213,9 @@ class Bridge:
                 asyncio.get_running_loop().call_later(self.reconnect_s, self.units_wanted.set)
 
     async def pump_units(self) -> bool:
-        """Fetch and publish until the simulator has nothing after `acked`. Returns False if it had
-        to stop early (no session, MQTT down or unacknowledged)."""
+        """Fetch and publish launch and unit events until the simulator has nothing after `acked`.
+        Returns False if it had to stop early (no session, MQTT down or unacknowledged).
+        Both kinds share unit_seq, so a unit's launch always goes out before its unit event."""
         while True:
             session = self.session
             if session is None or not self.mqtt.is_connected():
@@ -223,16 +227,23 @@ class Bridge:
             lost = units_lost(after, events)
             if lost:
                 log.warning("%d unit events were lost (pushed out of the simulator buffer)", lost)
-            handles = []
+            handles, sent = [], []  # sent: the event of each handle
             for e in events:
-                process = session.machines[e["equipment"]].process
-                topic = equipment_topic(process, e["equipment"], "unit")
+                message = event_message(e)
+                machine = session.machines.get(e.get("equipment"))
+                if message is None or machine is None:
+                    # cannot be routed; skipped (and acked with the rest) so it does not block the others
+                    log.warning("event unit_seq %s skipped: kind %r, equipment %r", e["unit_seq"], e.get("kind"), e.get("equipment"))
+                    continue
+                topic = equipment_topic(machine.process, e["equipment"], message)
                 handles.append(self.mqtt.publish(topic, json.dumps(unit_payload(e), ensure_ascii=False), qos=1))
-            done = await self.mqtt.wait_published(handles, PUBACK_TIMEOUT_S)
-            if done:
-                self.state.ack(boot, events[done - 1]["unit_seq"])
-            if done < len(events):
+                sent.append(e)
+            done = await self.mqtt.wait_published(handles, PUBACK_TIMEOUT_S) if handles else 0
+            if done < len(handles):
+                if done:
+                    self.state.ack(boot, sent[done - 1]["unit_seq"])
                 return False
+            self.state.ack(boot, events[-1]["unit_seq"])
 
     # ----- cmd, dispatch, MQTT reconnect: MQTT → OPC UA -----
 

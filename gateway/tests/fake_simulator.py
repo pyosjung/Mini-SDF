@@ -109,7 +109,17 @@ class FakeSimulator:
             self.units.append({
                 "ts": "2026-12-08T09:00:00.000+00:00", "unit_id": f"{self.boot_id}-{self.unit_seq}",
                 "work_order_id": 17, "vehicle_model": "AVANTE", "equipment": "ASSY-03", "result": "GOOD",
-                "unit_seq": self.unit_seq,
+                "unit_seq": self.unit_seq, "kind": "unit",
             })
+        await self._finish_units(keep_from)
+
+    async def add_events(self, *events: dict) -> None:
+        """Events as given (launch, unit or broken ones), numbered in order."""
+        for e in events:
+            self.unit_seq += 1
+            self.units.append({**e, "unit_seq": self.unit_seq})
+        await self._finish_units(1)
+
+    async def _finish_units(self, keep_from: int) -> None:
         self.units = [u for u in self.units if u["unit_seq"] >= keep_from]
         await self._write("LineController.UnitSeq", ua.Variant(self.unit_seq, V.Int64))

@@ -47,12 +47,16 @@ def telemetry_payload(equipment: str, values: list) -> dict:
 
 def status_payload(telemetry: dict) -> dict:
     """status payload taken from a telemetry payload (ts is the telemetry's ts)."""
-    return {k: telemetry[k] for k in ("ts", "equipment", "status", "idle_reason")}
+    return {k: telemetry[k] for k in ("ts", "equipment", "status", "idle_reason", "work_order_id")}
 
 
-def connection_payload(client_id: str, online: bool, now: datetime) -> str:
-    """Connection status message (docs/spec.md connection payload)."""
-    return json.dumps({"client": client_id, "online": online, "ts": format_ts(now)})
+def connection_payload(client_id: str, online: bool, now: datetime, boot_id: str | None = None) -> str:
+    """Connection status message (docs/spec.md connection payload). boot_id goes only into the
+    simulator's online message (MES learns of a simulator restart from it, spec §6)."""
+    payload: dict = {"client": client_id, "online": online, "ts": format_ts(now)}
+    if online and boot_id is not None:
+        payload["boot_id"] = boot_id
+    return json.dumps(payload)
 
 
 def parse_cmd(payload: bytes) -> tuple[str, str] | str:
@@ -72,7 +76,7 @@ def parse_cmd(payload: bytes) -> tuple[str, str] | str:
 
 
 def dispatch_text(payload: bytes) -> str | None:
-    """The dispatch payload as text, if it looks like one (a JSON object with an `orders` list).
+    """The dispatch payload as text, if it looks like one (a JSON object with a `units` list).
 
     The gateway passes the original text on and the simulator validates the orders; this only keeps
     an obviously broken message (or an empty retained-delete message) from replacing the
@@ -82,13 +86,17 @@ def dispatch_text(payload: bytes) -> str | None:
         data = json.loads(text)
     except (json.JSONDecodeError, UnicodeDecodeError):
         return None
-    if not isinstance(data, dict) or not isinstance(data.get("orders"), list):
+    if not isinstance(data, dict) or not isinstance(data.get("units"), list):
         return None
     return text
 
 
+# FetchUnits event kind → MQTT message name (spec §2 unit 전달)
+EVENT_MESSAGES = {"unit": "unit", "launch": "launch"}
+
+
 def parse_units(raw: str) -> list[dict]:
-    """FetchUnits result → events (unit payload + unit_seq), oldest first."""
+    """FetchUnits result → events (launch or unit payload + unit_seq + kind), oldest first."""
     data = json.loads(raw)
     if not isinstance(data, list) or not all(isinstance(e, dict) and _is_int(e.get("unit_seq")) for e in data):
         raise ValueError("FetchUnits returned an unexpected value")
@@ -96,8 +104,13 @@ def parse_units(raw: str) -> list[dict]:
 
 
 def unit_payload(event: dict) -> dict:
-    """The unit payload as published: the event without unit_seq."""
-    return {k: v for k, v in event.items() if k != "unit_seq"}
+    """The payload as published: the event without unit_seq and kind."""
+    return {k: v for k, v in event.items() if k not in ("unit_seq", "kind")}
+
+
+def event_message(event: dict) -> str | None:
+    """MQTT message name for a FetchUnits event (`unit` / `launch`), None if the kind is unknown."""
+    return EVENT_MESSAGES.get(event.get("kind"))
 
 
 def _is_int(v: object) -> bool:
