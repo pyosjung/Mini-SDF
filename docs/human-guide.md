@@ -51,12 +51,15 @@
 - **작업 중**: 결정이 필요하면 AI가 묻는다. 이해 안 되는 설명은 바로 되묻는다. (되물어서 AI 오류를 잡은 사례가 `docs/ai-log.md`에 있다)
 - **끝**: "session 정리해 줘"라고 하면 session 요약·token 기록을 남긴다.
 
-## 지금 내가 할 일 (2026-12-11 기준)
-- [ ] session 정리 PR(2026-12-11): Claude가 "merge하셔도 됩니다"라고 하면 merge. merge된 PR page의 **Revert button은 누르지 않는다** (PR #37)
+## 지금 내가 할 일 (2026-12-13 기준)
+- [ ] session 정리 PR(2026-12-13): Claude가 "merge하셔도 됩니다"라고 하면 merge. merge된 PR page의 **Revert button은 누르지 않는다** (PR #37)
+- [ ] PR #50(MES table) merge 뒤 local DB 초기화를 아직 안 했다면: `docker compose down -v` → `docker compose up --build`. 그 뒤 browser에서 `http://localhost:8080/actuator/health`가 `"status":"UP"`인지 본다. 지금까지 쌓인 telemetry·실적 data는 지워진다
+- [ ] mes-api Spring Boot version 정하기 (급하지 않음): spec이 "Spring Boot 3"이라 3.x 마지막 version(3.5.16)을 썼다. 최신은 4.x다. 그대로 둘지, 4.x로 올리고 spec을 고칠지
+- 참고: Codex의 GitHub PR review(`@codex review`)는 ChatGPT Plus 이상에서만 된다. 구독이 끊기면 Claude PR을 merge할 기준(다른 AI의 review)을 채울 수 없다
 - [ ] 차 1대 단위 투입이 어떻게 동작하는지 읽어 보기: `simulator/README.md`의 "투입 순서" 절. 기동 ID(`boot_id`)를 맞춰야 투입하는 이유(재시작 뒤 완성된 차를 다시 만들지 않기 위해)를 설명할 수 있으면 된다. 다음 mes-api가 이 반대편을 만든다
 - [ ] MES 설계 읽어 보기: `docs/spec.md` §6 (차 상태 전이, 재시작 때 재공 되돌리기, 비가동, OEE). 다음 구현이 이대로 만들어진다
 - 참고: OPC UA node는 화면 도구 없이 명령으로 볼 수 있다: `docker compose exec gateway uals -u opc.tcp://simulator:4840/msdf/ -n "ns=2;s=Plant1" -d 3`, 값 하나는 `uaread … -n "ns=2;s=ASSY-02.VibrationMmS"` (UaExpert는 login 문제로 생략, Node-RED는 확장 track)
-- 참고: 지금 compose는 `SIM_FREE_RUN=true`라서 MES 지시 없이도 작업지시 없는 차가 계속 투입된다. mes-api가 compose에 들어오는 PR에서 `false`로 바뀐다
+- 참고: 지금 compose는 `SIM_FREE_RUN=true`라서 MES 지시 없이도 작업지시 없는 차가 계속 투입된다. mes-api는 PR #50부터 compose에 있지만 아직 MQTT에 붙지 않는다. mes-api가 MQTT로 투입 순서를 보내는 PR(mes-api 3번째 PR)에서 `false`로 바뀐다
 - [ ] PR #33 본문의 "spec에 적지 않은 세부" 5가지가 생각과 맞는지 (asyncua 2.1.0, Null 쓰기 검사 끄기, 영역 NodeId, 깨진 dispatch는 기억 안 함, seq 0은 안 보냄)
 - [ ] module 설명서 읽어 보기: `simulator/README.md` → `gateway/README.md` → `ingest/README.md` → `db/README.md`
 - [ ] `docs/study/opcua-gateway.md` 읽어 보기. 이해 안 되는 곳은 물어보기
