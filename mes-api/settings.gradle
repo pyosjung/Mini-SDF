@@ -1,0 +1,6 @@
+plugins {
+    // 이 PC에 JDK 21이 없으면 Gradle이 받아 온다 (toolchain)
+    id 'org.gradle.toolchains.foojay-resolver-convention' version '1.0.0'
+}
+
+rootProject.name = 'mes-api'

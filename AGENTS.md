@@ -11,7 +11,8 @@
 - `gateway/` OPC UA ↔ MQTT 전달
 - `ingest/` MQTT 구독 → TimescaleDB 저장, Rule alarm
 - `db/init/` DB schema (container 최초 기동 시 실행)
-- `mes-api/`, `dashboard/`, `phm/`, `brain/` 이후 추가. 일정은 `docs/roadmap.md`
+- `mes-api/` MES (Java, Spring Boot): 작업지시·차 1대 단위 투입 순서·실적·비가동
+- `dashboard/`, `phm/`, `brain/` 이후 추가. 일정은 `docs/roadmap.md`
 
 ## 규칙
 - Python 3.10 호환 code (local 3.10, container 3.12). `StrEnum`, `tomllib` 등 3.11+ 전용 기능 금지.

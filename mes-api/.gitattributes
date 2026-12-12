@@ -1,0 +1,2 @@
+# gradlew.bat은 Windows cmd용이라 CRLF로 둔다 (나머지는 저장소 기본 LF)
+*.bat text eol=crlf
