@@ -20,6 +20,7 @@ session이 끝나면 `python scripts/token_report.py --last` 결과에 "작업"�
 | 2026-12-09 | c7d62cf6 | OPC UA·gateway 구현(#33), Codex review 감시 규칙·skill(#34), AGENTS.md 절차를 skill 3개로 분리(#35), session 정리(#36), revert PR 정리·local gateway 확인·OPC UA 도구 안내, 추가 정리 | 160 | 285 | 32,962.3k | 164.6k | 207.8k | 322.3k | $12.11 | 구현·Docker 확인·review 왕복을 한 session에서 해 평균 context가 커짐. review 감시는 background shell이라 기다리는 동안 token을 쓰지 않음. 낭비는 감시 판정 bug로 헛깨어난 것과 PR #34 review 3회 왕복 → 올리기 전 자체 점검 추가 |
 | 2026-12-09 | 37f4e86a | briefing, 통합 시연 DB 확인(고장·alarm·복구), roadmap 1주차 완료(#39), session 정리 | 23 | 31 | 1,381.0k | 9.8k | 62.1k | 72.7k | $0.85 | 확인을 DB 조회 몇 번으로 끝내 작은 session으로 마침. 2주차 설계는 새 session에서 시작. session 정리 요청 전 기준 수치 |
 | 2026-12-10 | 542c0f59 | 2주차 설계 점검 위임·정리(#41·#42), 결정 D-21~D-24(#43), MES 설계(#44), warm 재시작 일정(#45), session 정리 | 87 | 124 | 11,746.4k | 102.3k | 138.2k | 218.3k | $6.59 | 설계 문서 PR 5개와 Codex review 왕복(#44에서 지적 4번)으로 context가 커져 중간에 대화 요약이 한 번 일어남. review 감시는 background. 낭비는 #44 지적 6건 중 재시작·늦은 event 같은 장애 경우를 처음에 덜 따진 것 → 설계 PR도 올리기 전 장애 표로 자체 점검. session 정리 요청 전 기준 수치 |
+| 2026-12-11 | d6235f39 | 차 1대 단위 투입 simulator·gateway 구현(#47), 사람이 읽는 글 기준(#48), 도메인 질문 답변, session 정리 | 85 | 143 | 12,869.4k | 76.1k | 155.6k | 220.4k | $6.93 | 구현 PR 1개에 Docker 확인까지 한 session에서 끝냄. #47은 Codex 지적 없이 한 번에 통과(올리기 전 자체 점검 효과). 낭비: 보고를 짧게 써서 사람이 이해하지 못해 다시 설명함 → 사람이 읽는 글 기준을 AGENTS.md에 넣음(#48). session 정리 요청 전 기준 수치 |
 
 - API 환산 금액은 구독 요금과 별개로 **session끼리 비교하는 지표**다.
 - Codex session은 `/status`로 본 숫자를 같은 표에 적는다(도구 열에 "Codex").
