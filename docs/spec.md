@@ -139,7 +139,10 @@ MES가 **다음에 투입할 차 목록**을 retained로 발행한다 (명령이
 - 목록은 MES의 투입 대기(`QUEUED`) 차를 순서대로 앞에서 `MES_SEQUENCE_WINDOW`(기본 20)대까지 담는다. 실제 공장의 투입 순서(sequence) 하달처럼 앞의 몇십 대만 내려보낸다.
 - simulator는 첫 설비가 비면 목록에서 **이번 기동에 아직 투입하지 않은** 첫 차를 투입하고 launch를 낸다. 이번 기동에 투입한 `unit_id`를 기억해 같은 차를 두 번 넣지 않는다.
   그래서 MES가 launch를 반영하기 전의 옛 목록을 다시 받아도(재전송·MQTT 재연결) 중복 투입이 없다.
-- 목록이 통째로 바뀐다. 목록에 없는 차는 투입하지 않는다. 차가 빠지는 이유는 이미 투입돼 `QUEUED`가 아니게 됐거나(정상) 작업지시 취소로 `CANCELLED`가 됐기 때문이다. simulator는 이유를 구분하지 않는다. 이미 line 안에 있는 차는 끝까지 간다.
+- 목록이 통째로 바뀐다. 목록에 없는 차는 투입하지 않는다. 차가 목록에서 빠지는 이유는 세 가지다. simulator는 이유를 구분하지 않는다. 이미 line 안에 있는 차는 끝까지 간다.
+  - 이미 투입돼 `QUEUED`가 아니게 됐다 (정상, 가장 흔함).
+  - 작업지시 취소로 `CANCELLED`가 됐다.
+  - 상태는 `QUEUED` 그대로인데 window 밖으로 밀렸다: simulator 재시작으로 되돌린 재공(`relaunch_count > 0`)이 목록 앞에 들어가면, 뒤쪽 차가 `MES_SEQUENCE_WINDOW` 밖으로 밀린다. 앞의 차가 투입되면 다시 목록에 들어온다 (Codex review, PR #48).
 - 같은 내용을 여러 번 받아도 결과가 같다.
 - 목록에 투입할 차가 없으면 `NO_ORDER`로 멈춘다 (`SIM_FREE_RUN=true`면 작업지시 없는 차를 투입. MES와 함께 돌릴 때는 compose에서 `false`).
 - **재시작 (기동 handshake)**: 새 기동은 기억한 `unit_id`가 없으므로, dispatch의 `boot_id`가 **자기 `BootId`와 같을 때만** 그 목록으로 투입한다. 다른 `boot_id`(옛 retained, gateway가 기억한 옛 목록)는 받기만 하고 투입하지 않는다 (`NO_ORDER`).
