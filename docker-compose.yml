@@ -59,6 +59,19 @@ services:
       db:
         condition: service_healthy
 
+  mes-api:
+    build: ./mes-api
+    # REST API (docs/spec.md §6). 이 PR에서는 DB 연결과 health만 있다. MQTT 연결은 다음 PR.
+    ports:
+      - "127.0.0.1:8080:8080"
+    environment:
+      MES_DB_URL: jdbc:postgresql://db:5432/${POSTGRES_DB:-sdf}
+      POSTGRES_USER: ${POSTGRES_USER:-sdf}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    depends_on:
+      db:
+        condition: service_healthy
+
 volumes:
   dbdata:
   ingest-spool:

@@ -330,6 +330,12 @@ PHM(3주차)의 목표는 **이 Rule alarm보다 먼저** 이상을 감지하는
 | **`shift_break`** | `id`, `shift_code FK`, `start_local`, `end_local`, `reason_code FK` | 새로. 매일 반복되는 휴식 (계획 정지) |
 | **`planned_stop`** | `id`, `equipment_code` (null이면 line 전체), `started_at`, `ended_at`, `reason_code FK`, `note` | 새로. 날짜가 정해진 계획 정지 (예방정비 등) |
 
+- 기본 data(seed, `db/init/001_schema.sql`):
+  - `loss_reason` 10개: `BREAK`(휴식)·`PM`(예방정비) → `PLANNED`, `BREAKDOWN_UNCLASSIFIED` → `BREAKDOWN`, `MODEL_CHANGE` → `SETUP`, `STARVED`·`BLOCKED`·`NO_ORDER`(telemetry `idle_reason`과 같은 이름) → `WAIT`, `SPEED_LOSS` → `SPEED`, `PROCESS_DEFECT` → `DEFECT`, `STARTUP_YIELD` → `STARTUP`
+  - `shift`: `DAY` 06:00–15:00, `NIGHT` 15:00–24:00 (`Asia/Seoul`). `shift_break`: `DAY` 12:00–13:00, `NIGHT` 18:00–19:00 (사유 `BREAK`)
+  - `line_state`: `line1` 1행, `sim_boot_id` null
+- 제약: MQTT로 받은 시각(`vehicle_unit`, `downtime`의 시각)에는 순서 검사(끝 ≥ 시작)를 두지 않는다. mes-api는 DB 오류가 난 message를 다시 받으므로(§6 장애), 검사에 걸리는 message는 영원히 처리되지 않고 뒤를 막는다. 운영자가 입력하는 `planned_stop`·`shift_break`에만 끝 > 시작 검사를 둔다.
+  설비 code(`equipment_code`, `completed_equipment`)는 `equipment` FK를 둔다 (`alarm`·`production_unit`과 같음). mes-api는 `equipment`에 없는 설비 code가 온 message를 DB에 넣기 전에 경고 log를 남기고 그 값 없이 처리한다(§6 구현 PR).
 - schema가 바뀌므로 local DB volume을 한 번 초기화한다 (`docker compose down -v`). 2주차 전 CLI로 만든 실적도 이때 지워진다 (점검 #4).
 - schema는 지금처럼 `db/init/`에 둔다 (container 최초 기동 시 실행). version별 migration 도구(Flyway)는 확장 track.
 
@@ -342,7 +348,7 @@ module별 진행 상황의 원본은 이 표다 (README·roadmap에는 적지 �
 | line simulator | `simulator/` | 1주차 완료, UNS topic·line 흐름(buffer·대기 이유·`unit` event)·작업지시 하달(dispatch·기동 대기·CLI) 구현. OPC UA server로 전환(주소 공간·method·unit buffer, MQTT 직접 연결 제거). 차 1대 단위 투입(D-21): MES `unit_id` 목록 dispatch, 기동 handshake(`boot_id`), 이번 기동 투입 기억, launch event(`kind`). 기동 대기·CLI 하달 제거 |
 | OPC UA gateway | `gateway/` | 구현 (§2 "OPC UA 연결과 gateway", D-20): telemetry·status(`work_order_id` 포함)·unit·launch(최소 한 번, `kind`로 topic 선택)·cmd·dispatch(`units` 형식) 전달, connection 2종(`simulator` online에 `boot_id`), 1초 재연결, `BootId`로 재시작 인식 |
 | 수집·Rule engine | `ingest/` | 1주차 완료, spool·seq 누락 감지·LWT, UNS 구독·설비별 alarm topic·`idle_reason`·`work_order_id` 저장·`unit` → `production_unit` 저장 구현 |
-| MES API | `mes-api/` | 2주차. 설계(§6, D-21·D-23·D-25)만 됨 |
+| MES API | `mes-api/` | 2주차. 설계(§6, D-21·D-23·D-25). 구현: §4 MES table·seed, Spring Boot 뼈대(DB 연결·`/actuator/health`), compose·CI(`./gradlew test`). 남은 것: 차·작업지시 상태 계산, MQTT 처리·dispatch, REST API |
 | dashboard | `dashboard/` | 3주차 |
 | PHM | `phm/` | 3주차 |
 | SD Brain-lite | `brain/` | 4주차 |

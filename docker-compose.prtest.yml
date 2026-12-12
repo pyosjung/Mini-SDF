@@ -9,3 +9,5 @@ services:
     ports: !reset []
   simulator:
     ports: !reset []
+  mes-api:
+    ports: !reset []

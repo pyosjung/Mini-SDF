@@ -1,4 +1,4 @@
-# PR마다 pytest·ruff를 돌린다 (D-16). mes-api의 ./gradlew test는 mes-api가 생기는 PR에서 추가한다.
+# PR마다 pytest·ruff와 mes-api의 ./gradlew test를 돌린다 (D-16).
 name: CI
 
 on:
@@ -74,3 +74,19 @@ jobs:
             echo "::error::건너뛴 테스트가 있다. CI에서는 모든 테스트가 실행돼야 한다."
             exit 1
           fi
+
+  mes-api:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mes-api
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: ./gradlew test
+        # DB test는 Testcontainers로 db/init schema를 적용한 TimescaleDB container를 띄운다 (runner의 Docker 사용)
+        run: ./gradlew test --no-daemon

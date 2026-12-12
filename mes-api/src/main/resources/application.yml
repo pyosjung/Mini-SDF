@@ -1,0 +1,21 @@
+# 설정은 환경변수로 받는다. 기본값은 로컬 개발용 (비밀번호 기본값 없음)
+spring:
+  application:
+    name: mes-api
+  datasource:
+    url: ${MES_DB_URL:jdbc:postgresql://localhost:5432/sdf}
+    username: ${POSTGRES_USER:sdf}
+    password: ${POSTGRES_PASSWORD:}
+
+server:
+  port: ${MES_HTTP_PORT:8080}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      # DB 연결 상태(db)를 health 응답에 보여 준다
+      show-components: always
