@@ -65,6 +65,8 @@ AI(Claude Code, Codex)와 함께 작업하며 생긴 판단과 수정 기록. �
 | 2026-12-11 | Claude Code | dispatch 설명 (사람 질문으로 발견) | spec·README에 "목록에서 빠진 차는 투입하지 않는다 (취소)"라고 써서, 차가 빠지는 정상적인 경우(이미 투입됨)를 가림. 사람이 "목록에서 빠질 수가 있어?"라고 질문 | spec §2 dispatch·simulator README에 빠지는 이유를 적음 ([PR #48](https://github.com/pyosjung/Mini-SDF/pull/48), 5958cbc) |
 | 2026-12-11 | Claude Code | 같은 설명 수정 (Codex review로 발견, [PR #48](https://github.com/pyosjung/Mini-SDF/pull/48) P2) | 고친 설명도 빠지는 이유를 두 가지(이미 투입, 취소)로 한정함. 재시작으로 되돌린 재공이 목록 앞에 들어가면 뒤쪽 `QUEUED` 차가 20대 window 밖으로 밀리는 세 번째 경우를 놓침. 사람에게 한 답변에도 같은 오류 | 세 번째 경우 추가 (6dd70e1), 사람에게 답변 정정 |
 | 2026-12-11 | Claude Code | session 요약 (Codex review로 발견, [PR #49](https://github.com/pyosjung/Mini-SDF/pull/49) P2) | "launch를 unit과 같은 일련번호로 낸다"라고 써서, 두 event가 같은 `unit_seq`를 쓰는 것처럼 읽힘. 실제로는 같은 번호 체계에서 각자 다른 순번을 받고(launch 1, unit 2), 같은 것은 차 ID(`unit_id`)뿐. 사람에게 한 답변에도 같은 표현 | 차 ID와 event 순번을 구분해 다시 씀 |
+| 2026-12-12 | Claude Code | mes-api PR 나누기 안 (session 요약의 초안) | 초안은 mes-api를 4번째 PR에서야 compose에 넣어서 1~3번 PR은 Docker 작동 test를 할 수 없었다. 작업지시 하달 API도 4번에 있어서, 3번(MQTT 처리) Docker 확인에서 투입 대기 차를 만들 방법이 SQL 직접 입력밖에 없었다. 사람에게 설명하기 전에 다시 읽다가 발견 | compose 연결을 1번 PR로, 생성·하달·취소 API를 3번 PR로 옮긴 안으로 설명했고, 사람이 이 안으로 진행 |
+| 2026-12-12 | Claude Code | MES schema (올리기 전 자체 점검으로 발견, [PR #50](https://github.com/pyosjung/Mini-SDF/pull/50)) | schema 주석에 "MQTT로 받은 값에는 message를 영원히 실패하게 만드는 검사를 두지 않는다"고 쓰고 설비 code FK는 남겨서 원칙과 schema가 어긋났다. 모르는 설비 code가 오면 그 message가 계속 실패해 뒤를 막는다 | 원칙을 "시각 순서 검사만 두지 않는다, 설비 code FK는 두고 모르는 code는 mes-api가 DB에 넣기 전에 거른다(PR 3)"로 좁혀 schema 주석·spec §4·db README에 적음 (8319bb1). Codex review 지적 없음 |
 
 ## 작성 요령
 - prompt 원문보다 **무엇을 요청했고, 어디가 틀렸고, 어떻게 확인했는지**를 쓴다.

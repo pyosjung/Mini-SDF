@@ -312,6 +312,7 @@ AI가 대화를 바탕으로 쓰고 사람이 검토한다. 결정은 사람이 
 
 ### D-25 MES 설계: 투입 순서·차 상태·비가동·API (2026-12-10) — 확정 (설계 PR #44 merge로)
 - 사람 확인 (2026-12-10, 추천대로): ① 작업지시 수량 = 투입 대수, NG 대체 투입 없음 ② 재시작으로 사라진 차는 같은 `unit_id`로 재투입 ③ MQTT library Paho Java ④ 근무조 seed DAY 06–15 / NIGHT 15–24 (Asia/Seoul), 휴식 각 1시간
+- 사람 확인 (2026-12-13, PR #50): 휴식 시간대는 AI가 정한 DAY 12:00–13:00, NIGHT 18:00–19:00을 그대로 쓴다. 손실 사유 기본 code 10개도 PR #50 값대로 (spec §4)
 - 상황: 2주차 설계 점검 #1·#3·#4와 D-21(차 1대 단위 투입 지시)·D-23(OEE table)의 세부가 필요했다. spec.md §6, §2 dispatch·launch, §4.
 - 제안 (AI)
   - `unit_id`를 MES가 정한다 (`U` + 투입 순서 번호). MES table `vehicle_unit`이 차 1대의 상태(`QUEUED`→`LAUNCHED`→`GOOD`/`NG`)를 갖는다.
