@@ -17,7 +17,7 @@ public final class Events {
         }
     }
 
-    /** unit payload. {@code result}는 GOOD 또는 NG, {@code equipment}는 차가 떠난 설비. */
+    /** unit payload. {@code result}는 GOOD 또는 NG, {@code equipment}는 차가 떠난 설비 (`equipment`에 없는 code면 null). */
     public record UnitDone(Instant ts, String unitId, String equipment, UnitStatus result) {
         public UnitDone {
             Objects.requireNonNull(ts, "ts");

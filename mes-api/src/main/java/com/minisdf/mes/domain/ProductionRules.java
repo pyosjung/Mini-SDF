@@ -155,7 +155,8 @@ public final class ProductionRules {
             List<NewDefect> defects) {
         boolean wasQueued = unit.status() == UnitStatus.QUEUED;
         view.put(unit.finished(ev.result(), ev.ts(), ev.equipment()));
-        if (ev.result() == UnitStatus.NG) {
+        // 모르는 설비 code는 호출하는 쪽이 비운다: 불량 행은 설비 없이 만들 수 없다 (spec §6 D-28)
+        if (ev.result() == UnitStatus.NG && ev.equipment() != null) {
             defects.add(new NewDefect(ev.ts(), ev.equipment(), unit.workOrderId(), unit.unitId()));
         }
         WorkOrder wo = view.workOrderOf(unit);

@@ -123,6 +123,20 @@ class LaunchAndUnitTest {
     }
 
     @Test
+    void ngUnitFromUnknownEquipmentFinishesUnitWithoutDefect() {
+        // 호출하는 쪽이 equipment에 없는 설비 code를 null로 비워 넘긴다 (D-28)
+        WorkOrder w = wo(17, 2, WorkOrderStatus.IN_PROGRESS);
+        Outcome o = ProductionRules.onUnitDone(view(List.of(w), launched(1, 17, NEW_BOOT), queued(2, 17)),
+                done(1, UnitStatus.NG, null, 30));
+
+        assertThat(o.changedUnits()).singleElement().satisfies(u -> {
+            assertThat(u.status()).isEqualTo(UnitStatus.NG);
+            assertThat(u.completedEquipment()).isNull();
+        });
+        assertThat(o.newDefects()).isEmpty();
+    }
+
+    @Test
     void lastUnitCompletesWorkOrder() {
         WorkOrder w = wo(17, 2, WorkOrderStatus.IN_PROGRESS);
         Outcome o = ProductionRules.onUnitDone(
@@ -227,7 +241,7 @@ class LaunchAndUnitTest {
         WorkOrder w = wo(17, 1, WorkOrderStatus.RELEASED);
         ProductionView v = view(List.of(w), queued(1, 17));
 
-        DowntimeRules.Decision d = DowntimeRules.onStatus(Optional.empty(),
+        DowntimeRules.Decision d = DowntimeRules.onStatus(Optional.empty(), Optional.empty(),
                 new Events.Status(t(1), "BODY-01", EquipmentStatus.DOWN, 17L));
         Outcome o = ProductionRules.onLaunch(v, new Events.Launch(t(0), id(1), OLD_BOOT));
 
