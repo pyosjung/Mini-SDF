@@ -52,7 +52,7 @@ public final class Events {
             }
         }
 
-        UnitDone asEvent() {
+        public UnitDone asEvent() {
             return new UnitDone(ts, unitId, equipment, result);
         }
     }

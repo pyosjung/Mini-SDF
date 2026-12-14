@@ -1,19 +1,28 @@
 package com.minisdf.mes.service;
 
 import com.minisdf.mes.domain.Disposition;
+import com.minisdf.mes.domain.Downtime;
 import com.minisdf.mes.domain.DowntimeRules;
 import com.minisdf.mes.domain.Events;
+import com.minisdf.mes.domain.LineState;
 import com.minisdf.mes.domain.Outcome;
+import com.minisdf.mes.domain.ProductionPlan;
 import com.minisdf.mes.domain.ProductionRules;
-import com.minisdf.mes.domain.ProductionView;
+import com.minisdf.mes.domain.UnitStatus;
+import com.minisdf.mes.domain.VehicleUnit;
 import com.minisdf.mes.domain.WorkOrder;
-import com.minisdf.mes.store.MesStore;
-import com.minisdf.mes.store.PlanRecord;
-import com.minisdf.mes.store.WorkOrderRecord;
+import com.minisdf.mes.store.DefectRepository;
+import com.minisdf.mes.store.DowntimeRepository;
+import com.minisdf.mes.store.LineStateRepository;
+import com.minisdf.mes.store.ProductionPlanRepository;
+import com.minisdf.mes.store.SqlQueries;
+import com.minisdf.mes.store.VehicleUnitRepository;
+import com.minisdf.mes.store.WorkOrderRepository;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -22,9 +31,10 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
- * event 1개·API 명령 1개 = transaction 1개 (spec §6). DB에서 view를 읽어 {@code domain} 계산에 넘기고 결과를 저장한다.
+ * event 1개·API 명령 1개 = transaction 1개 (spec §6). entity를 읽어 상태 계산({@code domain})에 넘긴다.
+ * 바뀐 entity는 commit 때 Hibernate가 저장한다 (D-29).
  *
- * <p>차·작업지시를 바꾸는 method는 먼저 {@link MesStore#lockLine()}으로 한 번에 하나씩 돌게 한다 (D-28).
+ * <p>차·작업지시를 바꾸는 method는 먼저 {@code line_state} 행을 잠가 한 번에 하나씩 돌게 한다 (D-28 2번).
  * dispatch를 다시 발행해야 하면 commit이 끝난 뒤에 {@link DispatchSignal}에 알린다.
  */
 @Service
@@ -32,12 +42,26 @@ public class ProductionService {
 
     private static final Logger log = LoggerFactory.getLogger(ProductionService.class);
 
-    private final MesStore store;
+    private final VehicleUnitRepository units;
+    private final WorkOrderRepository workOrders;
+    private final ProductionPlanRepository plans;
+    private final DefectRepository defects;
+    private final DowntimeRepository downtimes;
+    private final LineStateRepository lineState;
+    private final SqlQueries sql;
     private final DispatchSignal dispatch;
     private final Clock clock;
 
-    public ProductionService(MesStore store, DispatchSignal dispatch, Clock clock) {
-        this.store = store;
+    public ProductionService(VehicleUnitRepository units, WorkOrderRepository workOrders,
+            ProductionPlanRepository plans, DefectRepository defects, DowntimeRepository downtimes,
+            LineStateRepository lineState, SqlQueries sql, DispatchSignal dispatch, Clock clock) {
+        this.units = units;
+        this.workOrders = workOrders;
+        this.plans = plans;
+        this.defects = defects;
+        this.downtimes = downtimes;
+        this.lineState = lineState;
+        this.sql = sql;
         this.dispatch = dispatch;
         this.clock = clock;
     }
@@ -46,21 +70,21 @@ public class ProductionService {
 
     @Transactional
     public Disposition onLaunch(Events.Launch ev) {
-        store.lockLine();
-        return save(ProductionRules.onLaunch(store.viewOfUnit(ev.unitId()), ev));
+        lineState.lockLine1();
+        return finish(ProductionRules.onLaunch(units.findById(ev.unitId()), ev));
     }
 
     /** unit event. {@code equipment}에 없는 설비 code면 경고 log를 남기고 비워서 계산한다 (D-28). */
     @Transactional
     public Disposition onUnitDone(Events.UnitDone ev) {
         Events.UnitDone checked = ev;
-        if (ev.equipment() != null && !store.equipmentExists(ev.equipment())) {
+        if (ev.equipment() != null && !sql.equipmentExists(ev.equipment())) {
             log.warn("unit {}: unknown equipment {}, stored without equipment (no defect row)",
                     ev.unitId(), ev.equipment());
             checked = new Events.UnitDone(ev.ts(), ev.unitId(), null, ev.result());
         }
-        store.lockLine();
-        return save(ProductionRules.onUnitDone(store.viewOfUnit(checked.unitId()), checked));
+        lineState.lockLine1();
+        return finish(ProductionRules.onUnitDone(units.findById(checked.unitId()), checked));
     }
 
     /**
@@ -69,46 +93,48 @@ public class ProductionService {
      */
     @Transactional
     public Disposition onSimulatorOnline(Events.SimulatorOnline ev) {
-        store.lockLine();
-        String lastBoot = store.simBootId();
+        LineState line = lineState.lockLine1();
+        String lastBoot = line.getSimBootId();
         boolean newBoot = ev.bootId() != null && !ev.bootId().equals(lastBoot);
-        ProductionView view;
-        Map<String, Events.RecordedUnit> recorded;
+        List<VehicleUnit> launched = List.of();
+        Map<String, Events.RecordedUnit> recorded = Map.of();
         if (newBoot) {
-            view = store.launchedView();
-            recorded = store.recordedUnits(store.launchedUnitIds());
-        } else {
-            view = new ProductionView(List.of(), List.of());
-            recorded = Map.of();
+            launched = units.findByStatus(UnitStatus.LAUNCHED);
+            // production_unit은 ingest의 table이라 JPA가 바꾸지 않는다: SQL로 읽어도 flush와 상관없다 (D-29 4번)
+            recorded = sql.recordedUnits(launched.stream().map(VehicleUnit::getUnitId).toList());
         }
-        Outcome o = ProductionRules.onSimulatorOnline(view, lastBoot, ev, recorded);
+        Outcome o = ProductionRules.onSimulatorOnline(launched, lastBoot, ev, recorded);
         if (o.newBootId() != null) {
-            store.setSimBootId(o.newBootId(), clock.instant());
-            for (DowntimeRules.Close c : DowntimeRules.onSimulatorRestart(store.allOpenDowntime(), ev.ts())) {
-                store.closeDowntime(c);
+            line.rememberBoot(o.newBootId(), clock.instant());
+            List<Downtime> open = downtimes.findByEndedAtIsNullOrderById();
+            List<DowntimeRules.Close> closes = DowntimeRules.onSimulatorRestart(
+                    open.stream().map(Downtime::asOpen).toList(), ev.ts());
+            for (int i = 0; i < open.size(); i++) {
+                open.get(i).close(closes.get(i));
             }
-            log.info("simulator boot {} (was {}): {} units and {} work orders updated",
-                    o.newBootId(), lastBoot, o.changedUnits().size(), o.changedWorkOrders().size());
+            log.info("simulator boot {} (was {}): {} units in line checked, {} downtime closed",
+                    o.newBootId(), lastBoot, launched.size(), open.size());
         }
-        return save(o);
+        return finish(o);
     }
 
     /** status event → 비가동 열기·닫기. {@code equipment}에 없는 설비면 무시한다 (D-28). */
     @Transactional
     public void onStatus(Events.Status ev) {
-        if (!store.equipmentExists(ev.equipment())) {
+        if (!sql.equipmentExists(ev.equipment())) {
             log.warn("status of unknown equipment {} ignored", ev.equipment());
             return;
         }
-        DowntimeRules.Decision d = DowntimeRules.onStatus(store.openDowntime(ev.equipment()),
-                store.lastClosedDowntimeEnd(ev.equipment()), ev);
+        Optional<Downtime> open = downtimes.findByEquipmentCodeAndEndedAtIsNull(ev.equipment());
+        DowntimeRules.Decision d = DowntimeRules.onStatus(open.map(Downtime::asOpen),
+                Optional.ofNullable(downtimes.lastClosedEnd(ev.equipment())), ev);
         switch (d) {
             case DowntimeRules.Open o -> {
-                store.openDowntime(o);
+                downtimes.save(new Downtime(o));
                 log.info("downtime opened: {} at {} (work order {})", o.equipment(), o.startedAt(), o.workOrderId());
             }
             case DowntimeRules.Close c -> {
-                store.closeDowntime(c);
+                open.orElseThrow().close(c);
                 log.info("downtime closed: {} at {}", ev.equipment(), c.endedAt());
             }
             case DowntimeRules.Stale s -> log.warn(s.warning());
@@ -122,54 +148,51 @@ public class ProductionService {
 
     @Transactional
     public PlanRecord createPlan(LocalDate planDate, String vehicleModel, int quantity) {
-        return store.insertPlan(planDate, vehicleModel, quantity);
+        return PlanRecord.of(plans.save(new ProductionPlan(planDate, vehicleModel, quantity, clock.instant())));
     }
 
     @Transactional
     public WorkOrderRecord createWorkOrder(long planId, int quantity) {
-        if (!store.planExists(planId)) {
-            throw new NotFoundException("plan " + planId + " not found");
-        }
-        return record(store.insertWorkOrder(planId, quantity));
+        ProductionPlan plan = plans.findById(planId)
+                .orElseThrow(() -> new NotFoundException("plan " + planId + " not found"));
+        return WorkOrderRecord.of(workOrders.save(new WorkOrder(plan, quantity, clock.instant())));
     }
 
     /** 하달: 수량만큼 QUEUED 차를 만들고 dispatch를 다시 발행한다. PLANNED가 아니면 409. */
     @Transactional
     public WorkOrderRecord release(long id) {
-        store.lockLine();
-        WorkOrderRecord rec = record(id);
-        WorkOrder wo = store.workOrder(id).orElseThrow();
-        ProductionRules.Release r = ProductionRules.release(wo, rec.vehicleModel(), store.lastSeqNo(), clock.instant());
-        store.updateWorkOrders(List.of(r.workOrder()));
-        store.insertUnits(r.newUnits());
+        lineState.lockLine1();
+        WorkOrder wo = workOrder(id);
+        // 새 차는 작업지시를 통해 저장된다 (cascade PERSIST)
+        List<VehicleUnit> created = wo.release(units.lastSeqNo(), clock.instant());
         afterCommit();
-        log.info("work order {} released: {} units", id, r.newUnits().size());
-        return record(id);
+        log.info("work order {} released: {} units", id, created.size());
+        return WorkOrderRecord.of(wo);
     }
 
     /** 취소: QUEUED 차만 CANCELLED, line 안의 차는 끝까지 간다. 끝 상태면 409. */
     @Transactional
     public WorkOrderRecord cancel(long id) {
-        store.lockLine();
-        WorkOrder wo = store.workOrder(id).orElseThrow(() -> new NotFoundException("work order " + id + " not found"));
-        save(ProductionRules.cancel(store.viewOfWorkOrders(List.of(id)), wo, clock.instant()));
+        lineState.lockLine1();
+        WorkOrder wo = workOrder(id);
+        if (wo.cancel(clock.instant())) {
+            afterCommit();
+        }
         log.info("work order {} cancelled", id);
-        return record(id);
+        return WorkOrderRecord.of(wo);
     }
 
     // ----- 내부 -----
 
-    private WorkOrderRecord record(long id) {
-        return store.workOrderRecord(id).orElseThrow(() -> new NotFoundException("work order " + id + " not found"));
+    private WorkOrder workOrder(long id) {
+        return workOrders.findById(id).orElseThrow(() -> new NotFoundException("work order " + id + " not found"));
     }
 
-    private Disposition save(Outcome o) {
+    private Disposition finish(Outcome o) {
         if (o.warning() != null) {
             log.warn(o.warning());
         }
-        store.updateUnits(o.changedUnits());
-        store.updateWorkOrders(o.changedWorkOrders());
-        store.insertDefects(o.newDefects());
+        defects.saveAll(o.newDefects());
         if (o.publishDispatch()) {
             afterCommit();
         }

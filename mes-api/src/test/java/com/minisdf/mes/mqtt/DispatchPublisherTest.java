@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import com.minisdf.mes.domain.VehicleUnit;
 import com.minisdf.mes.service.DispatchQuery;
 import java.time.Clock;
 import java.time.Instant;
@@ -32,7 +31,7 @@ class DispatchPublisherTest {
 
     @Test
     void manyRequestsArePublishedOnceWithLatestList() throws Exception {
-        when(query.current()).thenReturn(new DispatchQuery.Sequence("B1", List.of(VehicleUnit.queued(3, 17, "AVANTE"))));
+        when(query.current()).thenReturn(new DispatchQuery.Sequence("B1", List.of(new DispatchQuery.PlannedUnit("U000000003", 17, "AVANTE"))));
         publisher.request();
         publisher.request();
         publisher.request();

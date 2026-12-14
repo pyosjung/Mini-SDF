@@ -9,8 +9,8 @@ public final class DispatchPlanner {
 
     /** 재투입(relaunch_count > 0) 먼저, 그다음 seq_no 순. */
     static final Comparator<VehicleUnit> ORDER = Comparator
-            .comparing((VehicleUnit u) -> u.relaunchCount() > 0 ? 0 : 1)
-            .thenComparingLong(VehicleUnit::seqNo);
+            .comparing((VehicleUnit u) -> u.getRelaunchCount() > 0 ? 0 : 1)
+            .thenComparingLong(VehicleUnit::getSeqNo);
 
     private DispatchPlanner() {
     }
@@ -21,7 +21,7 @@ public final class DispatchPlanner {
             throw new IllegalArgumentException("window must be >= 1: " + window);
         }
         return units.stream()
-                .filter(u -> u.status() == UnitStatus.QUEUED)
+                .filter(u -> u.getStatus() == UnitStatus.QUEUED)
                 .sorted(ORDER)
                 .limit(window)
                 .toList();

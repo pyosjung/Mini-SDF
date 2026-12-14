@@ -8,7 +8,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.minisdf.mes.domain.EquipmentStatus;
 import com.minisdf.mes.domain.Events;
 import com.minisdf.mes.domain.UnitStatus;
-import com.minisdf.mes.domain.VehicleUnit;
+import com.minisdf.mes.service.DispatchQuery.PlannedUnit;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
@@ -132,7 +132,7 @@ class PayloadsTest {
     @Test
     void dispatchHasSpecFieldsInOrder() throws Exception {
         String json = Payloads.dispatch(TS, "20261210090000",
-                List.of(VehicleUnit.queued(153, 17, "AVANTE"), VehicleUnit.queued(154, 17, "AVANTE")));
+                List.of(new PlannedUnit("U000000153", 17, "AVANTE"), new PlannedUnit("U000000154", 17, "AVANTE")));
         JsonNode n = new ObjectMapper().readTree(json);
 
         assertThat(n.get("ts").asText()).isEqualTo("2026-12-14T09:00:00.000+00:00");

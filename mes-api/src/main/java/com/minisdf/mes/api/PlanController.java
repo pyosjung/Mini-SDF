@@ -1,7 +1,7 @@
 package com.minisdf.mes.api;
 
 import com.minisdf.mes.service.ProductionService;
-import com.minisdf.mes.store.PlanRecord;
+import com.minisdf.mes.service.PlanRecord;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;

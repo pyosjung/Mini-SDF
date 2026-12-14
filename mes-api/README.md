@@ -4,7 +4,7 @@
 > 정확한 계약은 [docs/spec.md](../docs/spec.md) §4(DB table)·§6(MES)이 기준이다. 이 문서는 **지금 code가 실제로 하는 일**을 적는다.
 
 ## 한 줄 요약
-생산 계획과 작업지시를 받아 차 1대마다 ID를 붙이고, 그 차들을 어떤 순서로 line에 넣을지 simulator에 알려 주며, 투입·완성·불량·고장 정지를 기록하는 MES(제조 실행 system)다. Java 21과 Spring Boot 3으로 만든다.
+생산 계획과 작업지시를 받아 차 1대마다 ID를 붙이고, 그 차들을 어떤 순서로 line에 넣을지 simulator에 알려 주며, 투입·완성·불량·고장 정지를 기록하는 MES(제조 실행 system)다. Java 21과 Spring Boot 3으로 만든다. DB는 JPA(Hibernate)와 SQL(`JdbcClient`)을 나눠 쓴다(아래 "DB").
 
 ## 지금 되는 것
 mes-api는 4개 PR로 나눠 만든다. 지금은 세 번째 PR까지 들어 있다.
@@ -35,7 +35,11 @@ curl -X POST localhost:8080/api/work-orders/1/cancel      → 200 {"status":"CAN
 - 작업지시 수량이 계획 수량보다 많아도 받는다. 계획 대비 실적은 조회 API에서 본다.
 
 ## 상태 계산 (`domain` package)
-event 하나를 받았을 때 차·작업지시·비가동이 어떻게 바뀌어야 하는지를 계산만 하는 부분이다. DB에서 읽어 온 값을 넘기면 "바뀐 차, 바뀐 작업지시, 새로 넣을 불량 행, 투입 순서(dispatch)를 다시 보내야 하는지, 새로 기억할 simulator 기동 ID, 경고 문구"를 돌려준다. 저장은 아래 "MQTT 처리"가 한 transaction 안에서 하고, 투입 순서 발행은 commit 뒤에 한다.
+event 하나를 받았을 때 차·작업지시·비가동이 어떻게 바뀌는지를 정하는 부분이다.
+- 차(`VehicleUnit`)와 작업지시(`WorkOrder`)는 JPA entity다. 상태 전이는 entity의 method(`release`, `cancel`, 차의 투입·완료·되돌리기)가 자기 field를 바꾸는 방식이다.
+- 여러 entity에 걸친 처리(투입 보고, 완성·불량, simulator 재시작)는 `ProductionRules`가 entity를 받아 그 method를 부른다. 돌려주는 것은 "새로 넣을 불량 행, 투입 순서(dispatch)를 다시 보내야 하는지, 새로 기억할 simulator 기동 ID, 경고 문구"다.
+- 이 package는 DB와 MQTT를 모른다. service가 DB에서 entity를 읽어 넘긴다. 바뀐 entity는 transaction이 끝날 때 Hibernate가 바뀐 field를 찾아 UPDATE한다(dirty checking). 투입 순서 발행은 commit 뒤에 한다.
+- 그래서 test는 entity 객체를 직접 만들어 DB 없이 돈다.
 
 차 상태는 `QUEUED`(투입 대기) → `LAUNCHED`(line 안) → `GOOD`/`NG`(끝)으로 가고, 작업지시를 취소하면 투입 대기 차만 `CANCELLED`가 된다. 작업지시는 `PLANNED`(생성) → `RELEASED`(하달) → `IN_PROGRESS`(첫 투입 또는 첫 실적) → `DONE`(모든 차가 끝남)으로 간다. `DONE`·`CANCELLED`는 끝 상태라 늦게 온 event가 작업지시 상태를 바꾸지 않는다.
 
@@ -97,7 +101,19 @@ docker compose exec mes-api curl -s localhost:8080/actuator/health
 ```
 
 ## DB
-mes-api가 쓰는 table(작업지시, 차 1대, 불량, 비가동, 근무조 등)은 [db/README.md](../db/README.md)에 설명이 있다. table을 만드는 SQL은 저장소의 `db/init/`에 있고 DB container를 처음 만들 때 실행된다. mes-api가 직접 table을 만들거나 바꾸지 않는다.
+mes-api가 쓰는 table(작업지시, 차 1대, 불량, 비가동, 근무조 등)은 [db/README.md](../db/README.md)에 설명이 있다. table을 만드는 SQL은 저장소의 `db/init/`에 있고 DB container를 처음 만들 때 실행된다. mes-api가 직접 table을 만들거나 바꾸지 않는다. Hibernate는 기동할 때 entity와 table이 맞는지만 검사하고(`ddl-auto: validate`), 맞지 않으면 앱이 뜨지 않는다.
+
+DB 접근은 두 가지로 나눠 쓴다 (D-29).
+
+| 방식 | 쓰는 곳 | 이유 |
+|---|---|---|
+| JPA (Spring Data JPA, Hibernate) | mes-api가 쓰는 table 6개(계획, 작업지시, 차, 불량, 비가동, `line_state`)의 모든 쓰기와 단건 조회. 상태 전이 같은 핵심 업무 logic | 상태를 바꾸는 code가 entity method에 모이고, 저장 SQL을 따로 쓰지 않는다 |
+| SQL (`JdbcClient`, `store/SqlQueries`) | 다른 module이 쓰는 table 읽기(ingest의 `production_unit`, 기준정보 `equipment`), 앞으로 집계 조회(작업지시 실적, 불량·비가동 조회, 실적 대조, OEE)와 대량 처리 | 상태별 대수 세기, 기간 집계, 두 table 대조, TimescaleDB 함수는 SQL이 직접적이다 |
+
+주의할 점:
+- 같은 transaction 안에서 JPA로 바꾼 MES table을 SQL로 다시 읽지 않는다. Hibernate는 바뀐 값을 commit 직전에 몰아서 DB에 쓰므로, 그 전에 SQL로 읽으면 바뀌기 전 값이 보인다. 지금 둘이 섞이는 곳은 simulator 재시작 처리에서 ingest의 `production_unit`을 읽는 것뿐이고, 이 table은 JPA가 바꾸지 않는다.
+- JPA는 INSERT할 때 모든 column 값을 넣으므로 DB 기본값(불량 사유 `UNCLASSIFIED`, 비가동 사유 `BREAKDOWN_UNCLASSIFIED`, 차 상태 `QUEUED` 등)이 쓰이지 않는다. 그래서 entity 초기값을 DB 기본값과 같게 두고, 같은지 `EntityMappingTest`로 확인한다. 생성 시각(`created_at`)도 DB의 `now()` 대신 mes-api 시계로 넣는다.
+- 하달로 만든 차는 작업지시를 통해 함께 저장된다(작업지시 → 차 `cascade PERSIST`).
 
 ## 설정 (환경변수)
 | 이름 | 기본값 | 뜻 |
@@ -129,23 +145,24 @@ JDK 21이 없는 PC에서도 Gradle이 JDK 21을 받아 와서 돌린다.
 - `ProductionServiceTest` (DB): 하달 번호, 동시 하달 6건이 번호를 겹치지 않는지, 투입·완성·불량 저장과 작업지시 완료 시각, 중복·모르는 차, 모르는 설비의 NG, 취소, simulator 재시작 복구와 비가동 닫기, 투입 순서 목록 20대, 비가동 열기·닫기와 오래된 `DOWN`, 투입 순서 다시 보내기 표시가 commit 뒤에만 가는지
 - `WorkOrderApiTest` (DB): 생성·하달·취소 응답 형식(snake_case, UTC), 400·404·409 Problem Details
 - `MqttFlowTest` (DB + Mosquitto container): 실제 broker로 투입·완성 처리와 투입 순서 발행, 잘못된 payload 뒤의 message 처리, 처리 실패 뒤 다시 연결해 같은 message를 순서대로 다시 받는지
+- `EntityMappingTest` (DB): entity와 실제 schema가 맞는지(`ddl-auto: validate`로 뜸), 하달한 차가 작업지시를 통해 저장되는지, entity 초기값과 DB 기본값(차 상태·재투입 수, 불량 사유·수량, 비가동 사유·추정 여부)이 같은지, 시각이 UTC로 저장되는지
 - `SchemaTest`: 기본 data(근무조 시각, 근무조마다 휴식 1시간, 손실 분류 7가지, `line1` 행)와 제약(작업지시·차 상태 값, 투입 순서 번호 중복 금지, 불량은 차 1대에 1행, 설비마다 열린 비가동은 하나, MQTT로 받는 시각에는 순서 검사가 없음 등)
 
 ## file 지도
 | file | 하는 일 |
 |---|---|
-| `build.gradle`, `settings.gradle` | Gradle 설정 (Spring Boot 3.5, Java 21) |
+| `build.gradle`, `settings.gradle` | Gradle 설정 (Spring Boot 3.5, Java 21, Spring Data JPA, Paho) |
 | `gradlew`, `gradle/wrapper/` | 이 PC에 Gradle이 없어도 정해진 version을 받아 돌리는 script |
 | `Dockerfile` | 2단계 build: JDK image에서 jar를 만들고 JRE image에서 실행한다 |
 | `src/main/resources/application.yml` | 설정 (환경변수와 기본값) |
 | `src/main/java/com/minisdf/mes/MesApiApplication.java` | 앱 시작점 |
-| `src/main/java/com/minisdf/mes/domain/` | 상태 계산: `ProductionRules`(하달·취소·투입·실적·simulator 연결), `DispatchPlanner`(투입 순서 목록), `DowntimeRules`(비가동), `ProductionView`(계산에 넘기는 차·작업지시 묶음), `Outcome`(계산 결과) |
+| `src/main/java/com/minisdf/mes/domain/` | entity와 상태 계산: `WorkOrder`·`VehicleUnit`(상태 전이 method), `ProductionPlan`, `Defect`, `Downtime`, `LineState`, `ProductionRules`(투입·실적·simulator 연결), `DispatchPlanner`(투입 순서 목록), `DowntimeRules`(비가동 판단), `Outcome`(처리 결과) |
 | `src/main/java/com/minisdf/mes/mqtt/` | MQTT: `MqttConnector`(연결·구독·ack·재연결), `MessageHandler`(topic별 처리), `Payloads`(payload 읽기·만들기), `DispatchPublisher`(투입 순서 발행 thread), `Topics` |
-| `src/main/java/com/minisdf/mes/service/` | `ProductionService`(event·API 1개 = transaction 1개, 상태 계산 호출과 저장), `DispatchQuery`(지금 보낼 투입 순서) |
-| `src/main/java/com/minisdf/mes/store/` | `MesStore`(SQL, `JdbcClient`), API 응답 record |
+| `src/main/java/com/minisdf/mes/service/` | `ProductionService`(event·API 1개 = transaction 1개, entity를 읽어 상태 계산에 넘김), `DispatchQuery`(지금 보낼 투입 순서), API 응답 record |
+| `src/main/java/com/minisdf/mes/store/` | JPA repository(entity별), `LineStateRepository.lockLine1`(행 잠금), `SqlQueries`(SQL, `JdbcClient`) |
 | `src/main/java/com/minisdf/mes/api/` | REST API (계획·작업지시 생성, 하달·취소)와 오류 응답 |
 | `src/main/java/com/minisdf/mes/config/` | 설정(`msdf.*`)과 시계 |
 | `src/test/java/com/minisdf/mes/domain/` | 상태 계산 test (DB 없이) |
 | `src/test/java/com/minisdf/mes/mqtt/`, `service/`, `api/` | 위 test |
 | `src/test/java/com/minisdf/mes/DbTestSupport.java` | DB test 공통: TimescaleDB container를 띄우고 `db/init`을 적용, MQTT는 끔, commit한 test data 지우기 |
-| `src/test/java/com/minisdf/mes/HealthTest.java`, `SchemaTest.java` | 위 test |
+| `src/test/java/com/minisdf/mes/HealthTest.java`, `SchemaTest.java`, `EntityMappingTest.java` | 위 test |

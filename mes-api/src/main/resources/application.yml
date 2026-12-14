@@ -6,6 +6,16 @@ spring:
     url: ${MES_DB_URL:jdbc:postgresql://localhost:5432/sdf}
     username: ${POSTGRES_USER:sdf}
     password: ${POSTGRES_PASSWORD:}
+  jpa:
+    # 화면 요청이 끝날 때까지 DB 연결을 잡아 두지 않는다 (transaction 안에서만 entity를 읽는다)
+    open-in-view: false
+    hibernate:
+      # schema 원본은 db/init. Hibernate는 entity와 schema가 맞는지만 검사한다 (D-29)
+      ddl-auto: validate
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
   jackson:
     # JSON field 이름은 MQTT payload·DB column과 같은 snake_case (spec §6 REST API)
     property-naming-strategy: SNAKE_CASE

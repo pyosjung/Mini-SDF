@@ -8,7 +8,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.minisdf.mes.domain.EquipmentStatus;
 import com.minisdf.mes.domain.Events;
 import com.minisdf.mes.domain.UnitStatus;
-import com.minisdf.mes.domain.VehicleUnit;
+import com.minisdf.mes.service.DispatchQuery.PlannedUnit;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.OffsetDateTime;
@@ -86,12 +86,12 @@ public final class Payloads {
     // ----- 만들기 -----
 
     /** dispatch payload: 다음에 투입할 차 목록 (spec §2 dispatch). {@code bootId}가 null이면 JSON null. */
-    public static String dispatch(Instant now, String bootId, List<VehicleUnit> units) {
+    public static String dispatch(Instant now, String bootId, List<PlannedUnit> units) {
         ObjectNode root = JSON.createObjectNode();
         root.put("ts", format(now));
         root.put("boot_id", bootId);
         ArrayNode list = root.putArray("units");
-        for (VehicleUnit u : units) {
+        for (PlannedUnit u : units) {
             list.addObject()
                     .put("unit_id", u.unitId())
                     .put("work_order_id", u.workOrderId())

@@ -53,8 +53,13 @@ class WorkOrderApiTest extends DbTestSupport {
         assertThat(res.getStatusCode()).isEqualTo(HttpStatus.CREATED);
         assertThat(res.getBody()).containsKeys("id", "plan_date", "vehicle_model", "quantity", "created_at")
                 .containsEntry("plan_date", "2026-12-14").containsEntry("vehicle_model", "AVANTE");
-        // UTC ISO 8601
-        assertThat((String) res.getBody().get("created_at")).endsWith("Z");
+        // UTC ISO 8601, DB와 같은 microsecond 정밀도 (응답 값과 DB 값이 같다)
+        String createdAt = (String) res.getBody().get("created_at");
+        assertThat(createdAt).endsWith("Z");
+        long id = ((Number) res.getBody().get("id")).longValue();
+        assertThat(jdbc.sql("SELECT created_at FROM production_plan WHERE id = :id").param("id", id)
+                .query(java.time.OffsetDateTime.class).single().toInstant())
+                .isEqualTo(java.time.Instant.parse(createdAt));
     }
 
     @Test

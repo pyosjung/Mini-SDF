@@ -14,7 +14,6 @@ import com.minisdf.mes.domain.Events;
 import com.minisdf.mes.domain.IllegalTransitionException;
 import com.minisdf.mes.domain.UnitStatus;
 import com.minisdf.mes.domain.WorkOrderStatus;
-import com.minisdf.mes.store.WorkOrderRecord;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
@@ -270,7 +269,7 @@ class ProductionServiceTest extends DbTestSupport {
         // 되돌린 차가 목록 맨 앞, boot_id는 새 기동
         DispatchQuery.Sequence seq = dispatchQuery.current();
         assertThat(seq.bootId()).isEqualTo(NEW_BOOT);
-        assertThat(seq.units()).extracting(u -> u.unitId()).containsExactly("U000000002", "U000000003");
+        assertThat(seq.units()).extracting(DispatchQuery.PlannedUnit::unitId).containsExactly("U000000002", "U000000003");
     }
 
     @Test
