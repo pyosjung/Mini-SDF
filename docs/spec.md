@@ -363,6 +363,26 @@ Java 21 + Spring Boot 3. DB는 위 §4 table을 쓰고, MQTT로 투입 순서를
 - 구독: `msdf/plant1/+/line1/+/unit`, `msdf/plant1/body/line1/BODY-01/launch`, `msdf/plant1/+/line1/+/status`, `msdf/plant1/sys/connection/simulator`.
 - 발행: `msdf/plant1/mes/dispatch`(QoS 1, retain), `msdf/plant1/sys/connection/mes-api`(connection 규칙, LWT).
 - 받은 message는 **한 thread에서 받은 순서대로** 처리한다 (같은 연결로 온 event의 순서를 지키기 위해). 처리마다 DB transaction 하나.
+  처리 thread는 Paho가 message를 넘겨주는 callback thread 그대로다 (Paho는 callback을 thread 하나에서 받은 순서대로 부른다). 처리가 끝나야 ack한다 (`setManualAcks`).
+- 연결할 때마다(재연결 포함) 다시 구독한다. broker가 재시작하면(`persistence false`) session과 구독이 사라지기 때문이다.
+  MQTT 3.1.1은 구독할 때마다 retained message(status, connection)를 다시 보낸다. 같은 기동의 online은 dispatch만 다시 발행하고, status는 아래 "비가동"의 오래된 `DOWN` 규칙으로 걸러진다 (D-28).
+- **DB 접근 (D-29)**: CRUD와 핵심 업무 logic은 JPA(Spring Data JPA, 구현체 Hibernate), 집계와 대량 처리 SQL은 `JdbcClient`.
+  - JPA: mes-api가 쓰는 table(`production_plan`, `work_order`, `vehicle_unit`, `defect`, `downtime`, `line_state`)을 entity로 둔다. 차·작업지시 상태 전이는 entity의 method가 자기 field를 바꾸고, 저장은 transaction이 끝날 때 Hibernate가 바뀐 field를 찾아 UPDATE한다(dirty checking).
+  - `JdbcClient`: 여러 table을 묶어 세는 집계(작업지시 실적, 불량·비가동 조회, 실적 대조, 설비 현재 상태, OEE), 다른 module이 쓰는 table 읽기(ingest의 `production_unit`·`telemetry`, 기준정보 `equipment`), 행을 한 번에 많이 바꾸는 처리.
+  - 같은 transaction 안에서 JPA로 바꾼 MES table을 `JdbcClient`로 다시 읽지 않는다. Hibernate가 아직 DB에 쓰지 않은(flush 전) 변경은 SQL로 보이지 않기 때문이다. 지금 섞이는 곳은 simulator online 처리의 `production_unit` 읽기뿐이고, 이 table은 JPA가 바꾸지 않는다.
+  - schema는 지금처럼 `db/init/`이 원본이다. Hibernate는 table을 만들거나 바꾸지 않고, 기동할 때 entity와 schema가 맞는지만 검사한다(`ddl-auto: validate`).
+- **API와 MQTT 처리의 동시 실행**: 차·작업지시를 바꾸는 transaction(하달·취소 API, launch·unit·online 처리)은 시작할 때 `line_state`의 `line1` 행을 `SELECT … FOR UPDATE`로 잠근다.
+  그래서 한 번에 하나씩 처리된다. 예: 취소 API와 그 작업지시 차의 launch가 동시에 와도 한쪽이 끝난 상태를 보고 다른 쪽이 계산한다. 하달 두 건이 동시에 와도 `seq_no`가 겹치지 않는다 (D-28).
+- **dispatch 발행 thread**: 처리 thread는 commit 뒤 "발행 필요"만 표시하고, 별도 발행 thread가 그때 DB의 `QUEUED` 목록과 `line_state.sim_boot_id`를 한 번에 읽어 발행한다 (D-28).
+  - 표시가 여러 번 쌓였으면 한 번만 발행한다. dispatch는 명령이 아니라 상태라서 마지막 목록만 뜻이 있다 (밀린 launch 100건을 처리하면 발행은 몇 번이면 된다).
+  - 발행이 실패하면(MQTT 끊김, DB 읽기 실패) 1초 뒤 다시 한다. MQTT에 연결될 때마다(재연결 포함) 한 번 발행한다.
+  - 처리 thread에서 직접 발행하고 완료를 기다리지 않는 이유: 밀린 message가 많으면 Paho의 수신 thread가 처리 대기열이 차서 멈추고, 그러면 발행 완료 응답(PUBACK)도 읽지 못해 두 thread가 서로를 기다린다.
+- **처리 실패**
+  - DB 오류 등 다시 하면 될 수 있는 실패: callback에서 예외를 던진다. Paho가 연결을 끊고, ack하지 않은 message(실패한 것과 그 뒤의 것)는 다시 연결했을 때 broker가 순서대로 다시 보낸다.
+    재연결은 1초부터 늘려 최대 `MES_MQTT_MAX_RECONNECT_S`(기본 10초) 간격으로 계속한다.
+  - 다시 받아도 결과가 같은 잘못된 payload(JSON이 아님, 필수 field 없음, 모르는 `status`·`result` 값, 시각 형식 오류): 경고 log를 남기고 ack한다. 뒤의 message를 막지 않기 위해서다.
+  - 한계: code 결함으로 매번 실패하는 message는 계속 다시 받아 뒤를 막는다 (같은 오류 log가 반복돼 드러난다). 잃는 것보다 낫다고 본다.
+- **`equipment`에 없는 설비 code** (§4 제약): status는 message 전체를 무시한다 (비가동 행의 주인이 설비라서). unit은 차의 실적(`GOOD`/`NG`)은 반영하고 `completed_equipment`는 비운다. NG여도 `defect` 행은 만들지 않는다 (`defect.equipment_code`가 비어 있을 수 없다). 모두 경고 log를 남긴다 (D-28).
 
 ### 투입 순서와 차 상태 (D-21)
 `vehicle_unit.status`: `QUEUED`(투입 대기) → `LAUNCHED`(line 안) → `GOOD` / `NG` (끝). `QUEUED` → `CANCELLED`(작업지시 취소).
@@ -378,7 +398,7 @@ Java 21 + Spring Boot 3. DB는 위 §4 table을 쓰고, MQTT로 투입 순서를
 - dispatch 목록 = `QUEUED` 차를 `relaunch_count > 0`인 것 먼저, 그다음 `seq_no` 순으로 앞에서 `MES_SEQUENCE_WINDOW`대.
 - 다시 발행하는 때: **`QUEUED` 차 목록이 바뀐 처리마다** (release·cancel, launch, `QUEUED` 차의 unit(launch를 놓친 경우), 재공 되돌리기), 그리고 `simulator` online, mes-api 기동 직후. 한 message 처리가 끝나고 transaction이 commit된 뒤 한 번 발행한다 (Codex review PR #44: launch를 놓친 차를 unit으로 끝낼 때 목록을 갱신하지 않으면 line이 멈춘다). `boot_id`는 `line_state.sim_boot_id`를 쓴다 (online 처리와 같은 transaction에서 바꾼다).
 - 작업지시 수량은 **투입 대수**다. `NG` 차를 대신할 차를 자동으로 더 투입하지 않는다 (양품 부족은 실적에 그대로 보인다). 실제 공장의 수리(재작업) line은 확장 track.
-- 상태·순서 계산(위 표)은 I/O 없는 순수 class로 두고 단위 test한다.
+- 상태·순서 계산(위 표)은 entity의 method와 계산 class로 두고, DB·MQTT 없이(entity 객체를 직접 만들어) 단위 test한다 (D-29).
 
 ### 작업지시 상태
 `PLANNED`(생성) → `RELEASED`(하달) → `IN_PROGRESS`(첫 투입) → `DONE`(모든 차가 `GOOD`/`NG`/`CANCELLED`).
@@ -395,6 +415,8 @@ Java 21 + Spring Boot 3. DB는 위 §4 table을 쓰고, MQTT로 투입 순서를
 - 고장 1번 = 1구간이다. 60초마다 반복되는 `equipment_down` alarm(§3 cooldown)은 alarm 이력이고 비가동 건수가 아니다. dashboard는 둘을 따로 보여 준다.
 - `reason_code` 기본값 `BREAKDOWN_UNCLASSIFIED`(category `BREAKDOWN`). 운영자가 API로 바꾼다.
 - 열린 구간이 있는 설비의 `DOWN` status를 다시 받으면(gateway·MQTT 재연결로 다시 발행된 것) 구간을 그대로 둔다. 고장 1번이 여러 구간으로 나뉘지 않는다 (Codex review, PR #44).
+- **오래된 `DOWN`**: 열린 구간이 없을 때 받은 `DOWN`의 `ts`가 그 설비의 가장 늦게 닫힌 구간의 `ended_at`보다 이르거나 같으면 열지 않고 경고 log를 남긴다 (D-28).
+  예: simulator 재시작으로 구간을 online 시각으로 닫은 직후, 새 기동의 status가 오기 전에 mes-api가 다시 연결하면 옛 기동의 `DOWN`이 retained로 다시 온다. 이것으로 구간을 다시 열면 없는 고장이 생긴다.
 - 관측하지 못한 끝: simulator가 재시작하면(새 `boot_id` online) 열린 구간을 online `ts`로 닫고 `end_estimated = true` (재시작으로 고장도 사라진다).
   gateway가 끊긴 사이에 수리됐다면 다시 연결된 뒤의 비-`DOWN` status `ts`로 닫으므로 끝이 실제보다 늦을 수 있다 (한계).
 - `IDLE`(대기)은 `downtime`에 넣지 않는다. 대기 시간은 OEE 계산 때 telemetry의 `status`·`idle_reason`으로 센다 (3주차).
@@ -424,6 +446,14 @@ ISO 22400-2의 정의를 따른다. 2주차에는 table(§4)과 기준 data만 �
 | `GET /api/defects?from=&to=&equipment=`, `PATCH /api/defects/{id}` (`defect_code`) | 불량 조회·분류 |
 | `GET /api/downtime?from=&to=&equipment=`, `PATCH /api/downtime/{id}` (`reason_code`) | 비가동 조회·사유 입력 |
 | `GET /api/production/reconcile?from=&to=` | `vehicle_unit`과 `production_unit`의 GOOD·NG 수 대조 |
+
+- 생성·하달·취소 (mes-api 3번째 PR에서 먼저 만든다, D-28)
+  - `POST /api/plans` body `plan_date`(날짜), `vehicle_model`, `quantity`(1 이상) → 201과 만든 계획 (`id`, `plan_date`, `vehicle_model`, `quantity`, `created_at`).
+  - `POST /api/work-orders` body `plan_id`, `quantity`(1 이상) → 201과 만든 작업지시 (`id`, `plan_id`, `vehicle_model`, `quantity`, `status`, `created_at`, `released_at`, `completed_at`). 계획 수량보다 많이 지시해도 받는다 (계획 대비는 조회에서 본다).
+  - `release`·`cancel` → 200과 바뀐 작업지시 (같은 형식).
+  - 오류: body 값이 틀리면 400, 없는 계획·작업지시는 404, 상태가 맞지 않으면 409. 모두 Problem Details.
+  - JSON field 이름은 snake_case다 (MQTT payload와 같게).
+- OpenAPI 계약 file(`docs/api/openapi.json`)과 계약 test는 조회 API PR에서 springdoc과 함께 넣는다. 그때 위 4개 endpoint도 포함한다.
 
 ### 장애·재시작
 | 상황 | 동작 | 결과 |

@@ -367,3 +367,60 @@ AI가 대화를 바탕으로 쓰고 사람이 검토한다. 결정은 사람이 
   3. `CANCELLED`면 `completed_at`을 비움: 끝난 시각이 없어 기간별 조회에서 빠진다. 작업지시에 `cancelled_at` column 추가: schema 변경이 필요한데 얻는 것이 같다.
 - 감수한 점: 취소된 작업지시는 재시작으로 사라진 차만큼 실적이 적다 (그 차는 `CANCELLED`로 집계된다).
 - 확인 방법: PR #52 단위 test (취소된 작업지시의 재공, 투입 순서와 완성 순서가 다른 실적 복구).
+
+### D-28 mes-api MQTT 처리의 세부: DB 접근, 동시 실행, dispatch 발행, 처리 실패 (2026-12-14) — 확정 (설계 PR #55 merge로). 1번(DB 접근)은 D-29로 바뀜
+- 사람 확인 (2026-12-14): 설계 PR #55를 merge해 제안 2~7을 그대로 쓰기로 함. 1번은 merge 뒤 대화에서 바꿈 (D-29)
+- 상황: mes-api의 MQTT 처리와 생성·하달·취소 API(mes-api 3번째 PR)를 만들기 전에 spec §6이 정하지 않은 것을 찾았다. 새 결정이므로 구현 전에 설계 PR로 나눈다 (D-17).
+- 제안 (AI)
+  1. **DB 접근은 Spring `JdbcClient`** (SQL 직접). JPA는 쓰지 않는다.
+  2. **차·작업지시를 바꾸는 transaction은 `line_state`의 `line1` 행을 먼저 잠근다** (`SELECT … FOR UPDATE`). API 요청과 MQTT 처리가 한 번에 하나씩 돈다.
+  3. **dispatch는 별도 발행 thread가 발행한다.** 처리 thread는 commit 뒤 "발행 필요"만 표시하고, 발행 thread가 그때 DB의 최신 목록을 읽어 보낸다. 여러 번 쌓인 표시는 한 번만 발행한다. 실패하면 1초 뒤 다시, MQTT에 연결될 때마다 한 번 발행한다.
+  4. **처리 실패**: DB 오류는 callback에서 예외를 던져 Paho가 연결을 끊게 하고, 다시 연결했을 때 broker가 ack 안 된 message를 다시 보내게 한다 (재연결 간격 최대 10초). 다시 받아도 결과가 같은 잘못된 payload는 경고 log를 남기고 ack한다.
+  5. **`equipment`에 없는 설비 code**: status는 무시, unit은 차의 실적은 반영하되 `completed_equipment`를 비우고 `defect` 행은 만들지 않는다.
+  6. **오래된 `DOWN` status**: 열린 구간이 없을 때, 그 설비의 마지막으로 닫힌 구간 `ended_at`보다 이르거나 같은 `ts`의 `DOWN`은 구간을 열지 않는다.
+  7. **생성·하달·취소 API의 형식**: spec §6 REST API 절. JSON은 snake_case, 오류는 400·404·409. OpenAPI 계약 file은 조회 API PR에서 springdoc과 함께 넣는다.
+- 이유
+  1. 상태 계산(`domain` package, PR #52)은 값을 바꾸면 새 객체를 만드는 불변 record다. JPA를 쓰면 같은 내용의 entity class를 따로 두고 옮겨 담아야 하고, JPA의 "바뀐 field 자동 저장"이 불변 record와 맞지 않는다. 한 transaction 안의 행 잠금(`FOR UPDATE`)·`ON CONFLICT`도 SQL로 바로 쓰는 것이 읽기 쉽다. 이미 test(`SchemaTest`)가 `JdbcClient`를 쓰고 있어 의존성이 늘지 않는다. 4주차 brain도 SQL을 만든다.
+  2. 취소 API와 그 작업지시 차의 launch가 동시에 오면, 둘 다 취소 전 상태를 읽고 각자 저장해 한쪽 결과가 사라질 수 있다. 하달 두 건이 동시에 오면 둘 다 같은 "마지막 `seq_no`"를 읽어 같은 번호를 만든다 (고유 제약 위반). line이 1개이고 message가 분당 수십 건이라 전부 한 줄로 세워도 느려지지 않는다.
+  3. Paho Java의 callback thread에서 발행하고 완료를 기다리면, 밀린 message가 많을 때(mes-api 재시작 직후) 수신 thread가 처리 대기열(10건)이 차서 멈추고 PUBACK을 읽지 못해 서로 기다리며 멈출 수 있다. 완료를 기다리지 않고 보내도 미완료 발행 수 상한(기본 10)에 걸려 실패한다. dispatch는 retained 상태라 중간 목록을 건너뛰어도 simulator가 받는 마지막 목록은 같다. 연결할 때마다 발행하면 broker 재시작으로 retained dispatch가 사라졌을 때 simulator online을 기다리지 않고 메운다.
+  4. Paho는 callback이 예외를 던지면 연결을 끊고, 수동 ack 상태에서 ack하지 않은 QoS 1 message는 persistent session으로 다시 보내진다. spec §6 장애 표의 "DB 장애 → 연결을 끊고 다시 붙어 다시 받는다"를 따로 연결 관리 code 없이 그대로 얻는다. 잘못된 payload는 몇 번을 다시 받아도 실패하므로 다시 받으면 뒤의 message가 영원히 막힌다.
+  5. `defect.equipment_code`는 비어 있을 수 없고 `equipment` FK가 있다 (§4). 설비가 8대로 고정이라 실제로는 생기기 어렵지만, 생겨도 차의 실적을 잃지 않는 쪽을 골랐다. 빠진 불량 행은 `production_unit`과의 대조(`reconcile`)로는 드러나지 않으므로 경고 log로 남긴다.
+  6. MQTT 3.1.1은 구독할 때마다 retained message를 다시 보낸다. mes-api는 broker 재시작에 대비해 연결할 때마다 구독하므로, simulator 재시작으로 고장 구간을 닫은 직후 옛 기동의 retained `DOWN`이 오면 없는 고장 구간이 생긴다. 수리 뒤 새로 고장 나면 `ts`가 닫힌 시각보다 늦으므로 걸러지지 않는다.
+  7. 작업지시 생성에는 계획이 필요해서 `POST /api/plans`도 이번에 만든다. snake_case는 MQTT payload·DB column과 이름을 맞추기 위해서다.
+- 검토한 대안
+  1. Spring Data JPA: 국내 MES·SI 채용 공고에 자주 나오는 기술이라 portfolio에는 유리하다. 대신 entity 중복과 변환 code가 생긴다. MyBatis: 국내 SI에서 많이 쓰지만 XML mapper가 늘고, 하는 일은 `JdbcClient`와 같다. Spring Data JDBC: 집계 단위가 정해진 저장소 방식이라 잠금 SQL을 섞기 어색하다.
+  2. 작업지시 행만 잠금: 하달의 `seq_no` 경합은 막지 못하고, 여러 작업지시를 바꾸는 online 처리와 잠금 순서가 엇갈리면 deadlock이 생긴다. DB sequence로 `seq_no` 발급: 경합은 막지만 취소·launch 경합은 남는다. `SERIALIZABLE` + 재시도: 재시도 code가 MQTT 실패 처리와 섞인다.
+  3. callback thread가 직접 발행 + Paho 대기열·미완료 상한을 크게: 밀린 message 수에 따라 여전히 멈출 수 있다.
+  4. 처리 실패 시 같은 message를 그 자리에서 몇 번 재시도: DB가 오래 꺼져 있으면 결국 끊고 다시 받아야 하므로 code만 늘어난다.
+  5. message 전체 무시: 차가 `LAUNCHED`로 남아 다음 simulator 재시작 때 `production_unit`이 없으면 다시 투입될 수 있다.
+  6. 구독을 처음 한 번만: broker 재시작으로 session이 사라지면 아무것도 받지 못한다. MQTT 5의 retain handling(구독 때 retained 안 받기): broker·client를 MQTT 5로 바꿔야 한다.
+- 감수한 점
+  - JPA 사용 경험을 이 project로 보여 주지 못한다 (사람이 JPA를 원하면 바꾼다).
+  - code 결함으로 매번 실패하는 message는 다시 받기를 반복하며 뒤를 막는다 (같은 오류 log 반복으로 드러난다).
+  - 모르는 설비에서 나온 NG 차는 불량 집계에서 빠진다.
+- 확인 방법: 구현 PR의 단위 test(잘못된 payload, 모르는 설비, 오래된 `DOWN`, 동시 하달)와 Docker 확인(mes-api 재시작 중 실적 일치, DB 중지 뒤 다시 받기).
+
+### D-29 mes-api DB 접근: CRUD와 핵심 업무 logic은 JPA, 집계와 대량 처리는 JdbcClient (2026-12-14) — 방향 확정, 세부는 설계 PR로
+- 결정 (사람, 2026-12-14): CRUD와 핵심 비즈니스 logic에는 JPA, 집계와 대량 처리를 위한 SQL에는 JDBC(`JdbcClient`)를 쓴다. D-28 1번("`JdbcClient`만")을 바꾼다.
+- 상황: D-28 설계 PR #55 merge 뒤, 나중에 만들 MES 화면과 JPA를 쓰는 회사들의 방식을 두고 대화했다. 국내 MES·SI는 화면 CRUD에 JPA, 복잡한 집계·대량 처리에 SQL을 섞어 쓰는 경우가 많다.
+- 이유 (사람 결정의 근거로 대화에서 나온 것)
+  - JPA는 국내 MES·SI 채용 공고에서 자주 요구된다 (D-4에서 Spring을 고른 이유와 같음). 이 project로 JPA 사용 경험과 "어디에 JPA를 쓰고 어디에 SQL을 쓰는지" 나눈 판단을 함께 보여 줄 수 있다.
+  - 집계(상태별 대수, 기간별 비가동, 실적 대조)와 TimescaleDB 시계열 조회는 JPA entity로 표현하기 어렵고 SQL이 직접적이다.
+- 세부 (AI 제안, 이 설계 PR merge로 확정)
+  1. **JPA로 두는 것**: mes-api가 쓰는 table 6개(`production_plan`, `work_order`, `vehicle_unit`, `defect`, `downtime`, `line_state`)의 entity와 Spring Data repository. 모든 쓰기는 JPA로 한다.
+  2. **핵심 업무 logic은 entity의 method로 옮긴다**: 차의 `launch`·`finish`·`requeue`·`cancel`, 작업지시의 `release`·`cancel`·완료 판단을 entity가 자기 field를 바꾸는 method로 둔다. 저장은 Hibernate dirty checking이 한다. 지금의 불변 record와 "바뀐 것 목록"(`ProductionView`, `Outcome.changedUnits`)은 없앤다. 여러 entity에 걸친 규칙(simulator online 처리, 투입 순서 목록)은 entity를 받아 계산하는 class로 둔다. 둘 다 DB·MQTT를 모르므로, entity 객체를 직접 만들어 DB 없이 단위 test한다 (spec §6, AGENTS.md "계산 logic과 I/O 분리" 유지).
+  3. **`JdbcClient`로 두는 것**: 집계 조회 API(조회 API PR), 다른 module이 쓰는 table 읽기(`production_unit`, `telemetry`, `equipment`), 앞으로 행을 한 번에 많이 바꾸는 처리.
+  4. **섞을 때의 규칙**: 같은 transaction 안에서 JPA로 바꾼 MES table을 `JdbcClient`로 다시 읽지 않는다 (flush 전 변경이 안 보인다). transaction 관리자는 JPA의 것 하나를 쓰고, `JdbcClient`도 같은 DB 연결과 transaction에 참여한다.
+  5. **schema 원본은 `db/init/` 그대로**: Hibernate `ddl-auto: validate`로 기동 때 entity와 schema가 맞는지만 검사한다. table을 만들거나 바꾸지 않는다.
+  6. **`line_state` 잠금**(D-28 2번)은 JPA 비관적 잠금(`@Lock(PESSIMISTIC_WRITE)`, SQL로는 `SELECT … FOR UPDATE`)으로 한다.
+  7. **DB 기본값이 있는 column**(`defect.defect_code`, `downtime.reason_code`·`end_estimated`, `vehicle_unit.status`·`relaunch_count`): JPA는 INSERT에 모든 column을 넣으므로 DB 기본값이 쓰이지 않는다. entity의 초기값을 DB 기본값과 같게 두고, 같은지 test로 확인한다.
+- 검토한 대안
+  - 불변 record는 그대로 두고 entity로 옮겨 담기 (지난 대화의 (가)): JPA의 dirty checking을 쓰지 못하고 변환 code만 는다. JPA를 쓰는 의미가 작다.
+  - 전부 JPA (집계도 JPQL·QueryDSL): 상태별 대수·기간 집계·`FULL JOIN` 대조·TimescaleDB 함수는 결국 native SQL이 필요하다. QueryDSL은 library와 code 생성 단계가 늘어난다.
+  - MyBatis로 SQL 쪽 담당: 국내 SI에서 많이 쓰지만 XML mapper가 늘고, 이 project의 집계 SQL 양에는 `JdbcClient`로 충분하다.
+- 감수한 점
+  - PR #52의 상태 계산 code와 test(60여 개)를 entity 방식으로 다시 쓴다. mes-api 3번째 PR이 그만큼 늦어진다.
+  - Hibernate가 SQL을 만들고 실행 시점을 정하므로, "message 1개 = transaction 1개, 실패하면 다시 받기"(D-28 4번)가 지켜지는지 test로 확인해야 한다 (실행되는 SQL이 code에 보이지 않는다).
+  - 같은 module에 DB 접근 방식이 두 가지라, 읽는 사람이 둘 다 알아야 한다. 위 1·3번 기준을 `mes-api/README.md`에 적는다.
+- 확인 방법: 구현 PR에서 (1) entity method와 online 계산의 단위 test (기존 test의 경우를 모두 옮김), (2) `ddl-auto: validate`로 기동하는 DB test, (3) DB 기본값과 entity 초기값이 같은지 test, (4) PR #55 때와 같은 Docker 확인 (simulator 재시작, mes-api·DB 중지 뒤 실적 일치, 고장 1구간).
+
