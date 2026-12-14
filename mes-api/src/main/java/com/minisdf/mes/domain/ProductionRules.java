@@ -160,8 +160,15 @@ public final class ProductionRules {
         }
         WorkOrder wo = view.workOrderOf(unit);
         if (!wo.status().isTerminal()) {
-            boolean allClosed = view.unitsOf(wo).stream().allMatch(u -> u.status().isClosed());
-            view.put(allClosed ? wo.ended(WorkOrderStatus.DONE, ev.ts()) : wo.inProgress());
+            List<VehicleUnit> all = view.unitsOf(wo);
+            if (all.stream().allMatch(u -> u.status().isClosed())) {
+                // 받은 순서가 아니라 실제로 가장 늦게 끝난 차의 시각 (재시작 복구는 seq_no 순으로 처리한다, D-27)
+                Instant last = all.stream().map(VehicleUnit::completedAt).filter(Objects::nonNull)
+                        .max(Instant::compareTo).orElse(ev.ts());
+                view.put(wo.ended(WorkOrderStatus.DONE, last));
+            } else {
+                view.put(wo.inProgress());
+            }
         }
         return wasQueued;
     }

@@ -105,6 +105,23 @@ class SimulatorOnlineTest {
     }
 
     @Test
+    void workOrderCompletedAtIsLatestFinishNotLastProcessed() {
+        // Codex review PR #52: 뒤에 투입한 차가 중간 설비에서 먼저 NG로 빠지면 투입 순서와 완성 순서가 다르다 (D-27)
+        WorkOrder w = wo(17, 2, WorkOrderStatus.IN_PROGRESS);
+        ProductionView v = view(List.of(w), launched(1, 17, OLD_BOOT), launched(2, 17, OLD_BOOT));
+        Map<String, Events.RecordedUnit> recorded = Map.of(
+                id(1), new Events.RecordedUnit(t(90), id(1), "ASSY-03", UnitStatus.GOOD),
+                id(2), new Events.RecordedUnit(t(80), id(2), "PAINT-01", UnitStatus.NG));
+
+        Outcome o = ProductionRules.onSimulatorOnline(v, OLD_BOOT, ONLINE, recorded);
+
+        assertThat(o.changedWorkOrders()).singleElement().satisfies(x -> {
+            assertThat(x.status()).isEqualTo(WorkOrderStatus.DONE);
+            assertThat(x.completedAt()).isEqualTo(t(90));
+        });
+    }
+
+    @Test
     void relaunchCountGrowsOnEveryLoss() {
         WorkOrder w = wo(17, 1, WorkOrderStatus.IN_PROGRESS);
         VehicleUnit twice = withRelaunch(launched(1, 17, OLD_BOOT), 1);
