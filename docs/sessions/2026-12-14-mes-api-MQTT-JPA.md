@@ -1,0 +1,42 @@
+# 2026-12-14 mes-api MQTT 처리와 API (PR 3), DB 접근을 JPA와 JdbcClient로 나눔
+
+- **요청**
+  - mes-api PR 3 시작
+  - 상태 계산 code가 값을 바꿀 때 새 객체를 만드는 이유, JPA와 `JdbcClient`의 차이 질문
+  - 이 project에는 `JdbcClient`가 맞고 다른 회사는 JPA를 쓰는 이유 질문
+  - 나중에 MES 화면을 만들 텐데 JPA가 낫지 않은지 질문 → "CRUD와 핵심 업무 logic은 JPA, 집계와 대량 처리 SQL은 `JdbcClient`"로 결정
+  - session 정리
+- **AI가 한 것**
+  - [PR #55](https://github.com/pyosjung/Mini-SDF/pull/55) 설계 PR (문서만, D-28). MQTT 처리 방식을 구현 전에 정했다.
+    - Paho로 persistent session(꺼진 동안의 message를 broker가 보관)과 수동 ack를 쓰고, message는 한 thread에서 받은 순서대로 처리한다. message 1개가 DB transaction 1개다.
+    - 처리 중 DB 오류가 나면 ack하지 않고 연결을 끊는다. 다시 연결하면 broker가 같은 순서로 다시 보낸다. payload가 깨진 message는 경고 log를 남기고 ack한다(계속 실패해 뒤를 막지 않도록).
+    - 투입 순서(dispatch)는 commit 뒤 별도 thread가 그때의 DB 목록을 읽어 보낸다. Paho 수신 thread에서 바로 발행하면 Paho가 멈출 수 있기 때문이다.
+    - 오래된 `DOWN`(simulator가 retained로 남긴 예전 고장 상태)은 마지막으로 닫힌 비가동보다 이르면 무시한다. 그대로 받으면 재연결할 때마다 비가동이 새로 열린다.
+    - Codex review 지적 없음. 사람이 merge.
+  - [PR #56](https://github.com/pyosjung/Mini-SDF/pull/56) 설계 PR (문서만, D-29). 사람의 결정(JPA와 `JdbcClient` 나누기)을 기록하고 경계를 제안했다.
+    - mes-api가 쓰는 table 6개의 모든 쓰기는 JPA로 하고, 차·작업지시 상태 전이는 entity method로 둔다.
+    - 집계 조회와 다른 module table(ingest의 `production_unit`, 기준정보 `equipment`) 읽기는 `JdbcClient`로 한다.
+    - 같은 transaction 안에서 JPA로 바꾼 table을 SQL로 다시 읽지 않는다(Hibernate는 commit 직전에 DB에 쓰므로 그 전의 SQL은 바뀌기 전 값을 본다).
+    - JPA INSERT는 DB 기본값을 쓰지 않으므로 entity 초기값을 DB 기본값과 같게 두고 test로 확인한다.
+    - Codex review 지적 없음. 사람이 merge.
+  - [PR #57](https://github.com/pyosjung/Mini-SDF/pull/57) `[고위험 2,3]` 구현 PR. 이 PR부터 mes-api가 line을 실제로 움직인다. 처음에 `JdbcClient`로 만들고 Docker 확인까지 했다가, 사람의 결정에 따라 JPA로 바꾸고 Docker 확인을 다시 했다.
+    - MQTT로 투입 보고, 완성·불량, 설비 상태, simulator 연결을 받아 DB에 반영하고 dispatch를 발행한다. 연결 상태는 retained message와 LWT(비정상 종료 때 broker가 대신 보내는 message)로 알린다.
+    - 작업지시 생성·하달·취소 API. 상태가 맞지 않으면 409.
+    - compose `SIM_FREE_RUN=false`. 이제 작업지시를 하달해야 차가 투입된다.
+    - `equipment`에 없는 설비 code: 상태 message는 무시하고, 실적은 설비 없이 기록한다(불량 행은 만들지 않음).
+    - test 158개(두 번 연속 통과), 저장소 pytest 195 passed / 8 skipped, ruff 통과.
+    - Docker 확인 5가지 모두 실행 전에 적은 기대와 같았다: simulator 재시작 뒤 GOOD 7 + NG 3 = 10과 작업지시 `DONE`, mes-api 20초 중지와 DB 60초 중지 중에도 30대 실적이 ingest와 0건 다름(DB 중지 중 실패한 message를 다시 받는 것을 log로 확인), ASSY-02 고장·수리 → 비가동 1행.
+    - PR을 열고 `@codex review`를 달았다. review 감시 중.
+  - 질문 답변: 불변 객체로 만든 이유(계산 결과를 DB 없이 비교하기 쉬움)와 JPA·`JdbcClient` 차이, 회사들이 JPA를 쓰는 이유(기준정보 CRUD 화면이 많고 팀이 익숙함), MES 화면을 만들 때 어느 쪽이 맞는지(화면은 REST로 부르고, 조회 화면은 대부분 집계라 SQL이 맞으며, 기준정보 CRUD 화면이 많아지면 JPA가 유리함).
+- **사람의 결정**
+  - PR #55(D-28)와 #56(D-29) merge.
+  - DB 접근: CRUD와 핵심 업무 logic은 JPA, 집계와 대량 처리 SQL은 `JdbcClient` (D-29).
+- **commit·PR**: #55 (7d11f9a), #56 (2debe02), #57 (85199ab, d1905c7, af5998f, review 중), session 정리 (#54에 추가)
+- **token**: 요청 119, 도구 180, cache 읽기 24,400.5k, 출력 213.1k, API 환산 $12.23 (`docs/token-log.md`, session 정리 요청 전 기준)
+- **다음 할 일**
+  - **PR #57 review 마무리**: Codex 지적이 있으면 같은 branch에서 고치고 test·push·본문 갱신 뒤 `@codex review`를 다시 단다. 지적이 없고 CI가 통과하면 사람에게 merge하라고 알린다. force push는 auto mode 검사가 막으므로 rebase하지 말고 commit을 더하거나 main을 merge한다.
+  - 원격의 옛 branch `feat/mes-api-mqtt`(JPA 전 version, PR 없음)는 쓰지 않는다. 사람이 지워도 된다.
+  - roadmap 순서상 다음은 simulator warm 재시작 설계(D-26) → 수직 slice(`GET /api/equipment` + dashboard 화면 1개). 조회 API(mes-api PR 4)는 집계라 `JdbcClient`로 만든다(D-29). Codex 작업 memo 후보.
+  - Docker가 필요한 작업 전에 `docker info`로 Docker Desktop이 켜져 있는지 먼저 본다.
+  - Docker 확인에서 장애를 흉내 낼 때는 그 장애가 실제로 처리 실패를 만드는 시간인지 먼저 계산한다 (DB 연결 대기 30초보다 짧게 멈추면 실패가 나지 않는다).
+  - 그대로 남은 것: dashboard 작업 때 정지 중 `equipment_down` alarm이 60초마다 쌓이는 것을 그대로 둘지 검토. 확장 track 후보: 투입 순서 고정 구간(frozen zone), 도장 뒤 재서열(PBS). 투입 보고와 실적을 둘 다 놓친 차는 재시작 때 다시 투입될 수 있다 (PR #52 본문의 한계).
