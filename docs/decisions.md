@@ -366,3 +366,34 @@ AI가 대화를 바탕으로 쓰고 사람이 검토한다. 결정은 사람이 
   3. `CANCELLED`면 `completed_at`을 비움: 끝난 시각이 없어 기간별 조회에서 빠진다. 작업지시에 `cancelled_at` column 추가: schema 변경이 필요한데 얻는 것이 같다.
 - 감수한 점: 취소된 작업지시는 재시작으로 사라진 차만큼 실적이 적다 (그 차는 `CANCELLED`로 집계된다).
 - 확인 방법: PR #52 단위 test (취소된 작업지시의 재공, 투입 순서와 완성 순서가 다른 실적 복구).
+
+### D-28 mes-api MQTT 처리의 세부: DB 접근, 동시 실행, dispatch 발행, 처리 실패 (2026-12-14) — 검토 중 (설계 PR로)
+- 상황: mes-api의 MQTT 처리와 생성·하달·취소 API(mes-api 3번째 PR)를 만들기 전에 spec §6이 정하지 않은 것을 찾았다. 새 결정이므로 구현 전에 설계 PR로 나눈다 (D-17).
+- 제안 (AI)
+  1. **DB 접근은 Spring `JdbcClient`** (SQL 직접). JPA는 쓰지 않는다.
+  2. **차·작업지시를 바꾸는 transaction은 `line_state`의 `line1` 행을 먼저 잠근다** (`SELECT … FOR UPDATE`). API 요청과 MQTT 처리가 한 번에 하나씩 돈다.
+  3. **dispatch는 별도 발행 thread가 발행한다.** 처리 thread는 commit 뒤 "발행 필요"만 표시하고, 발행 thread가 그때 DB의 최신 목록을 읽어 보낸다. 여러 번 쌓인 표시는 한 번만 발행한다. 실패하면 1초 뒤 다시, MQTT에 연결될 때마다 한 번 발행한다.
+  4. **처리 실패**: DB 오류는 callback에서 예외를 던져 Paho가 연결을 끊게 하고, 다시 연결했을 때 broker가 ack 안 된 message를 다시 보내게 한다 (재연결 간격 최대 10초). 다시 받아도 결과가 같은 잘못된 payload는 경고 log를 남기고 ack한다.
+  5. **`equipment`에 없는 설비 code**: status는 무시, unit은 차의 실적은 반영하되 `completed_equipment`를 비우고 `defect` 행은 만들지 않는다.
+  6. **오래된 `DOWN` status**: 열린 구간이 없을 때, 그 설비의 마지막으로 닫힌 구간 `ended_at`보다 이르거나 같은 `ts`의 `DOWN`은 구간을 열지 않는다.
+  7. **생성·하달·취소 API의 형식**: spec §6 REST API 절. JSON은 snake_case, 오류는 400·404·409. OpenAPI 계약 file은 조회 API PR에서 springdoc과 함께 넣는다.
+- 이유
+  1. 상태 계산(`domain` package, PR #52)은 값을 바꾸면 새 객체를 만드는 불변 record다. JPA를 쓰면 같은 내용의 entity class를 따로 두고 옮겨 담아야 하고, JPA의 "바뀐 field 자동 저장"이 불변 record와 맞지 않는다. 한 transaction 안의 행 잠금(`FOR UPDATE`)·`ON CONFLICT`도 SQL로 바로 쓰는 것이 읽기 쉽다. 이미 test(`SchemaTest`)가 `JdbcClient`를 쓰고 있어 의존성이 늘지 않는다. 4주차 brain도 SQL을 만든다.
+  2. 취소 API와 그 작업지시 차의 launch가 동시에 오면, 둘 다 취소 전 상태를 읽고 각자 저장해 한쪽 결과가 사라질 수 있다. 하달 두 건이 동시에 오면 둘 다 같은 "마지막 `seq_no`"를 읽어 같은 번호를 만든다 (고유 제약 위반). line이 1개이고 message가 분당 수십 건이라 전부 한 줄로 세워도 느려지지 않는다.
+  3. Paho Java의 callback thread에서 발행하고 완료를 기다리면, 밀린 message가 많을 때(mes-api 재시작 직후) 수신 thread가 처리 대기열(10건)이 차서 멈추고 PUBACK을 읽지 못해 서로 기다리며 멈출 수 있다. 완료를 기다리지 않고 보내도 미완료 발행 수 상한(기본 10)에 걸려 실패한다. dispatch는 retained 상태라 중간 목록을 건너뛰어도 simulator가 받는 마지막 목록은 같다. 연결할 때마다 발행하면 broker 재시작으로 retained dispatch가 사라졌을 때 simulator online을 기다리지 않고 메운다.
+  4. Paho는 callback이 예외를 던지면 연결을 끊고, 수동 ack 상태에서 ack하지 않은 QoS 1 message는 persistent session으로 다시 보내진다. spec §6 장애 표의 "DB 장애 → 연결을 끊고 다시 붙어 다시 받는다"를 따로 연결 관리 code 없이 그대로 얻는다. 잘못된 payload는 몇 번을 다시 받아도 실패하므로 다시 받으면 뒤의 message가 영원히 막힌다.
+  5. `defect.equipment_code`는 비어 있을 수 없고 `equipment` FK가 있다 (§4). 설비가 8대로 고정이라 실제로는 생기기 어렵지만, 생겨도 차의 실적을 잃지 않는 쪽을 골랐다. 빠진 불량 행은 `production_unit`과의 대조(`reconcile`)로는 드러나지 않으므로 경고 log로 남긴다.
+  6. MQTT 3.1.1은 구독할 때마다 retained message를 다시 보낸다. mes-api는 broker 재시작에 대비해 연결할 때마다 구독하므로, simulator 재시작으로 고장 구간을 닫은 직후 옛 기동의 retained `DOWN`이 오면 없는 고장 구간이 생긴다. 수리 뒤 새로 고장 나면 `ts`가 닫힌 시각보다 늦으므로 걸러지지 않는다.
+  7. 작업지시 생성에는 계획이 필요해서 `POST /api/plans`도 이번에 만든다. snake_case는 MQTT payload·DB column과 이름을 맞추기 위해서다.
+- 검토한 대안
+  1. Spring Data JPA: 국내 MES·SI 채용 공고에 자주 나오는 기술이라 portfolio에는 유리하다. 대신 entity 중복과 변환 code가 생긴다. MyBatis: 국내 SI에서 많이 쓰지만 XML mapper가 늘고, 하는 일은 `JdbcClient`와 같다. Spring Data JDBC: 집계 단위가 정해진 저장소 방식이라 잠금 SQL을 섞기 어색하다.
+  2. 작업지시 행만 잠금: 하달의 `seq_no` 경합은 막지 못하고, 여러 작업지시를 바꾸는 online 처리와 잠금 순서가 엇갈리면 deadlock이 생긴다. DB sequence로 `seq_no` 발급: 경합은 막지만 취소·launch 경합은 남는다. `SERIALIZABLE` + 재시도: 재시도 code가 MQTT 실패 처리와 섞인다.
+  3. callback thread가 직접 발행 + Paho 대기열·미완료 상한을 크게: 밀린 message 수에 따라 여전히 멈출 수 있다.
+  4. 처리 실패 시 같은 message를 그 자리에서 몇 번 재시도: DB가 오래 꺼져 있으면 결국 끊고 다시 받아야 하므로 code만 늘어난다.
+  5. message 전체 무시: 차가 `LAUNCHED`로 남아 다음 simulator 재시작 때 `production_unit`이 없으면 다시 투입될 수 있다.
+  6. 구독을 처음 한 번만: broker 재시작으로 session이 사라지면 아무것도 받지 못한다. MQTT 5의 retain handling(구독 때 retained 안 받기): broker·client를 MQTT 5로 바꿔야 한다.
+- 감수한 점
+  - JPA 사용 경험을 이 project로 보여 주지 못한다 (사람이 JPA를 원하면 바꾼다).
+  - code 결함으로 매번 실패하는 message는 다시 받기를 반복하며 뒤를 막는다 (같은 오류 log 반복으로 드러난다).
+  - 모르는 설비에서 나온 NG 차는 불량 집계에서 빠진다.
+- 확인 방법: 구현 PR의 단위 test(잘못된 payload, 모르는 설비, 오래된 `DOWN`, 동시 하달)와 Docker 확인(mes-api 재시작 중 실적 일치, DB 중지 뒤 다시 받기).
