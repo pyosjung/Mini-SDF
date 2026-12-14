@@ -366,7 +366,11 @@ Java 21 + Spring Boot 3. DB는 위 §4 table을 쓰고, MQTT로 투입 순서를
   처리 thread는 Paho가 message를 넘겨주는 callback thread 그대로다 (Paho는 callback을 thread 하나에서 받은 순서대로 부른다). 처리가 끝나야 ack한다 (`setManualAcks`).
 - 연결할 때마다(재연결 포함) 다시 구독한다. broker가 재시작하면(`persistence false`) session과 구독이 사라지기 때문이다.
   MQTT 3.1.1은 구독할 때마다 retained message(status, connection)를 다시 보낸다. 같은 기동의 online은 dispatch만 다시 발행하고, status는 아래 "비가동"의 오래된 `DOWN` 규칙으로 걸러진다 (D-28).
-- DB 접근은 Spring `JdbcClient`로 SQL을 직접 쓴다 (JPA 쓰지 않음, D-28).
+- **DB 접근 (D-29)**: CRUD와 핵심 업무 logic은 JPA(Spring Data JPA, 구현체 Hibernate), 집계와 대량 처리 SQL은 `JdbcClient`.
+  - JPA: mes-api가 쓰는 table(`production_plan`, `work_order`, `vehicle_unit`, `defect`, `downtime`, `line_state`)을 entity로 둔다. 차·작업지시 상태 전이는 entity의 method가 자기 field를 바꾸고, 저장은 transaction이 끝날 때 Hibernate가 바뀐 field를 찾아 UPDATE한다(dirty checking).
+  - `JdbcClient`: 여러 table을 묶어 세는 집계(작업지시 실적, 불량·비가동 조회, 실적 대조, 설비 현재 상태, OEE), 다른 module이 쓰는 table 읽기(ingest의 `production_unit`·`telemetry`, 기준정보 `equipment`), 행을 한 번에 많이 바꾸는 처리.
+  - 같은 transaction 안에서 JPA로 바꾼 MES table을 `JdbcClient`로 다시 읽지 않는다. Hibernate가 아직 DB에 쓰지 않은(flush 전) 변경은 SQL로 보이지 않기 때문이다. 지금 섞이는 곳은 simulator online 처리의 `production_unit` 읽기뿐이고, 이 table은 JPA가 바꾸지 않는다.
+  - schema는 지금처럼 `db/init/`이 원본이다. Hibernate는 table을 만들거나 바꾸지 않고, 기동할 때 entity와 schema가 맞는지만 검사한다(`ddl-auto: validate`).
 - **API와 MQTT 처리의 동시 실행**: 차·작업지시를 바꾸는 transaction(하달·취소 API, launch·unit·online 처리)은 시작할 때 `line_state`의 `line1` 행을 `SELECT … FOR UPDATE`로 잠근다.
   그래서 한 번에 하나씩 처리된다. 예: 취소 API와 그 작업지시 차의 launch가 동시에 와도 한쪽이 끝난 상태를 보고 다른 쪽이 계산한다. 하달 두 건이 동시에 와도 `seq_no`가 겹치지 않는다 (D-28).
 - **dispatch 발행 thread**: 처리 thread는 commit 뒤 "발행 필요"만 표시하고, 별도 발행 thread가 그때 DB의 `QUEUED` 목록과 `line_state.sim_boot_id`를 한 번에 읽어 발행한다 (D-28).
@@ -394,7 +398,7 @@ Java 21 + Spring Boot 3. DB는 위 §4 table을 쓰고, MQTT로 투입 순서를
 - dispatch 목록 = `QUEUED` 차를 `relaunch_count > 0`인 것 먼저, 그다음 `seq_no` 순으로 앞에서 `MES_SEQUENCE_WINDOW`대.
 - 다시 발행하는 때: **`QUEUED` 차 목록이 바뀐 처리마다** (release·cancel, launch, `QUEUED` 차의 unit(launch를 놓친 경우), 재공 되돌리기), 그리고 `simulator` online, mes-api 기동 직후. 한 message 처리가 끝나고 transaction이 commit된 뒤 한 번 발행한다 (Codex review PR #44: launch를 놓친 차를 unit으로 끝낼 때 목록을 갱신하지 않으면 line이 멈춘다). `boot_id`는 `line_state.sim_boot_id`를 쓴다 (online 처리와 같은 transaction에서 바꾼다).
 - 작업지시 수량은 **투입 대수**다. `NG` 차를 대신할 차를 자동으로 더 투입하지 않는다 (양품 부족은 실적에 그대로 보인다). 실제 공장의 수리(재작업) line은 확장 track.
-- 상태·순서 계산(위 표)은 I/O 없는 순수 class로 두고 단위 test한다.
+- 상태·순서 계산(위 표)은 entity의 method와 계산 class로 두고, DB·MQTT 없이(entity 객체를 직접 만들어) 단위 test한다 (D-29).
 
 ### 작업지시 상태
 `PLANNED`(생성) → `RELEASED`(하달) → `IN_PROGRESS`(첫 투입) → `DONE`(모든 차가 `GOOD`/`NG`/`CANCELLED`).
