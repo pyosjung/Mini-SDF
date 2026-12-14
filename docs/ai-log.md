@@ -71,3 +71,5 @@ AI(Claude Code, Codex)와 함께 작업하며 생긴 판단과 수정 기록. �
 ## 작성 요령
 - prompt 원문보다 **무엇을 요청했고, 어디가 틀렸고, 어떻게 확인했는지**를 쓴다.
 - "test로 잡았다", "명세와 비교해서 잡았다", "직접 실행해 보고 잡았다"처럼 검증 방법을 남긴다.
+| 2026-12-14 | Claude Code | mes-api 상태 계산 (Codex review로 발견, [PR #52](https://github.com/pyosjung/Mini-SDF/pull/52) 1차 P1, 위험도 판정 오류) | spec §6이 정하지 않은 경우 두 가지(취소된 작업지시의 차가 재시작으로 사라질 때 되돌릴지, 작업지시 `completed_at`의 뜻)를 정하면서 "기존 규칙에서 따라 나오는 작은 빈칸"이라고 판단해 설계 PR 없이 구현 PR에서 spec을 함께 고쳤다. checklist 1번(새 결정)에 해당하면 설계 PR을 먼저 연다는 규칙(D-17)에는 크기에 따른 예외가 없다 | 결정만 설계 PR [#53](https://github.com/pyosjung/Mini-SDF/pull/53)(spec §6, D-27)으로 나눠 먼저 merge하고, #52는 #53 branch를 merge해 그 위에 둠 (6f39e50). 앞으로 구현 중 spec 빈칸을 찾으면 크기와 상관없이 설계 PR을 먼저 연다 |
+| 2026-12-14 | Claude Code | mes-api 작업지시 완료 시각 (Codex review로 발견, [PR #52](https://github.com/pyosjung/Mini-SDF/pull/52) 1차 P2) | 작업지시의 차가 모두 끝나면 마지막으로 처리한 차의 시각을 `completed_at`으로 썼다. simulator 재시작 때 놓친 실적을 여러 건 메우면 차를 투입 순서대로 처리하는데, 뒤에 투입한 차가 앞 설비에서 먼저 NG로 빠지면 투입 순서와 완성 순서가 달라 완료 시각이 실제보다 이르게 기록된다 (Codex가 90초 GOOD·80초 NG로 재현). test가 투입 순서와 완성 순서가 같은 경우만 다뤘다 | 차들의 완료 시각 중 가장 늦은 것을 쓰도록 고치고 순서가 다른 복구 test 추가 (5c42e36). spec §6에도 "받은 순서가 아니라 실제로 마지막에 끝난 차"로 적음 (D-27) |
