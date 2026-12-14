@@ -372,7 +372,7 @@ Java 21 + Spring Boot 3. DB는 위 §4 table을 쓰고, MQTT로 투입 순서를
 | 작업지시 하달 (API `release`) | 작업지시 수량만큼 `vehicle_unit`을 `QUEUED`로 만든다. `seq_no`는 전역 순서(마지막 + 1), `unit_id = "U" + seq_no 9자리`. 작업지시 `RELEASED`. dispatch 다시 발행 |
 | launch | 그 차를 `LAUNCHED`, `launched_at`, `launched_boot_id = payload.boot_id`. `CANCELLED`인 차도 실제로 투입됐으므로 `LAUNCHED`로 바꾼다. 작업지시가 `RELEASED`면 `IN_PROGRESS`로 (이미 `CANCELLED`면 그대로). dispatch 다시 발행. 이미 끝난(`GOOD`/`NG`) 차면 무시하고 경고 log |
 | unit | 그 차를 `GOOD`/`NG`, `completed_at`, `completed_equipment`. `NG`면 `defect` 1행(`UNCLASSIFIED`). 이미 끝난 차면 무시 (중복). `QUEUED`·`CANCELLED`인 차의 unit(launch를 놓쳤거나 취소와 엇갈린 경우)도 실적으로 받는다. 작업지시가 끝 상태가 아니면(`RELEASED`·`IN_PROGRESS`) `IN_PROGRESS`로 하고, 차가 모두 끝나면 `DONE` (`CANCELLED`면 그대로). launch를 놓쳐도 작업지시가 완료된다 (Codex review PR #44). `QUEUED`였던 차면 dispatch 다시 발행 |
-| `simulator` online | `boot_id`가 다른 `LAUNCHED` 차마다: ingest의 `production_unit`에 그 `unit_id`가 있으면 unit을 받은 것과 같이 처리한다 (MES가 unit event를 놓친 경우, 작업지시 전이 포함). 없으면 `QUEUED`로 되돌리고 `relaunch_count + 1` (재시작으로 사라진 재공). 그 `boot_id`를 현재 기동으로 기억하고 dispatch를 `boot_id`와 함께 다시 발행. 열린 `downtime`은 online `ts`로 닫는다(`end_estimated`) |
+| `simulator` online | `boot_id`가 다른 `LAUNCHED` 차마다: ingest의 `production_unit`에 그 `unit_id`가 있으면 unit을 받은 것과 같이 처리한다 (MES가 unit event를 놓친 경우, 작업지시 전이 포함). 없으면 `QUEUED`로 되돌리고 `relaunch_count + 1` (재시작으로 사라진 재공. 투입 기록 `launched_at`·`launched_boot_id`는 비우고 다시 투입할 때 새로 쓴다). 단 작업지시가 `CANCELLED`면 되돌리지 않고 `CANCELLED`로 둔다 (취소된 작업지시의 차를 다시 투입하지 않는다, D-27). 그 `boot_id`를 현재 기동으로 기억하고 dispatch를 `boot_id`와 함께 다시 발행. 열린 `downtime`은 online `ts`로 닫는다(`end_estimated`) |
 | MES에 없는 `unit_id` (작업지시 없이 돈 차) | 무시 |
 
 - dispatch 목록 = `QUEUED` 차를 `relaunch_count > 0`인 것 먼저, 그다음 `seq_no` 순으로 앞에서 `MES_SEQUENCE_WINDOW`대.
@@ -383,7 +383,7 @@ Java 21 + Spring Boot 3. DB는 위 §4 table을 쓰고, MQTT로 투입 순서를
 ### 작업지시 상태
 `PLANNED`(생성) → `RELEASED`(하달) → `IN_PROGRESS`(첫 투입) → `DONE`(모든 차가 `GOOD`/`NG`/`CANCELLED`).
 `PLANNED`·`RELEASED`·`IN_PROGRESS`에서 `CANCELLED` 가능: `QUEUED` 차만 `CANCELLED`가 되고, 이미 line 안의 차는 끝까지 간다 (끝나면 `CANCELLED` 유지, 실적은 남는다).
-`CANCELLED`·`DONE`은 끝 상태다. 늦게 온 launch·unit은 차 상태와 실적에는 반영하지만 작업지시 상태는 바꾸지 않는다 (취소 직후 이미 투입된 차가 있을 수 있다, Codex review PR #44).
+`CANCELLED`·`DONE`은 끝 상태다. `completed_at`은 끝 상태가 된 시각이다: `DONE`이면 그 작업지시 차들의 `completed_at` 중 가장 늦은 시각(event를 받은 순서가 아니라 실제로 마지막에 끝난 차. 재시작 때 놓친 실적을 여러 건 메우면 받은 순서와 다르다), `CANCELLED`면 취소한 시각 (D-27). 늦게 온 launch·unit은 차 상태와 실적에는 반영하지만 작업지시 상태는 바꾸지 않는다 (취소 직후 이미 투입된 차가 있을 수 있다, Codex review PR #44).
 
 ### 실적·불량 집계
 - 작업지시별: `quantity`, `queued`, `wip`(`LAUNCHED`), `good`, `ng`, `cancelled`, 진척률 = (`good` + `ng`) / `quantity`, 양품률 = `good` / (`good` + `ng`).
