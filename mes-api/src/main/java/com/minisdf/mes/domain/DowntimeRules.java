@@ -16,7 +16,7 @@ public final class DowntimeRules {
     }
 
     /** 할 일. */
-    public sealed interface Decision permits Open, Close, Keep {
+    public sealed interface Decision permits Open, Close, Keep, Stale {
     }
 
     /** 새 구간을 연다 ({@code reason_code}는 DB 기본값 BREAKDOWN_UNCLASSIFIED). */
@@ -31,14 +31,30 @@ public final class DowntimeRules {
     public record Keep() implements Decision {
     }
 
+    /** 이미 닫힌 구간보다 오래된 DOWN (retained 재전송 등). 열지 않고 경고 log로 남긴다. */
+    public record Stale(String warning) implements Decision {
+    }
+
     /**
      * status를 받았을 때. DOWN이면 열고(이미 열려 있으면 그대로), DOWN이 아니면 열린 구간을 그 {@code ts}로 닫는다.
-     * 시각 순서(끝 ≥ 시작)는 검사하지 않는다 (spec §4 제약).
+     * 열린 구간이 없을 때 온 DOWN의 {@code ts}가 마지막으로 닫힌 구간의 끝보다 이르거나 같으면 열지 않는다
+     * (재연결 때 다시 온 옛 retained DOWN, spec §6 비가동 D-28). 시각 순서(끝 ≥ 시작)는 검사하지 않는다 (spec §4 제약).
+     *
+     * @param lastClosedEnd 그 설비의 닫힌 구간 중 가장 늦은 {@code ended_at} (없으면 empty)
      */
-    public static Decision onStatus(Optional<OpenDowntime> open, Events.Status ev) {
+    public static Decision onStatus(Optional<OpenDowntime> open, Optional<Instant> lastClosedEnd,
+            Events.Status ev) {
         Objects.requireNonNull(open, "open");
+        Objects.requireNonNull(lastClosedEnd, "lastClosedEnd");
         if (ev.status() == EquipmentStatus.DOWN) {
-            return open.isPresent() ? new Keep() : new Open(ev.equipment(), ev.ts(), ev.workOrderId());
+            if (open.isPresent()) {
+                return new Keep();
+            }
+            if (lastClosedEnd.isPresent() && !ev.ts().isAfter(lastClosedEnd.get())) {
+                return new Stale("DOWN of " + ev.equipment() + " at " + ev.ts()
+                        + " is not after the last closed downtime (" + lastClosedEnd.get() + "), ignored");
+            }
+            return new Open(ev.equipment(), ev.ts(), ev.workOrderId());
         }
         return open.<Decision>map(o -> new Close(o.id(), ev.ts(), false)).orElseGet(Keep::new);
     }

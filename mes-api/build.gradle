@@ -19,7 +19,12 @@ repositories {
 dependencies {
     implementation 'org.springframework.boot:spring-boot-starter-web'
     implementation 'org.springframework.boot:spring-boot-starter-actuator'
+    // CRUD와 핵심 업무 logic은 JPA, 집계·대량 처리 SQL은 JdbcClient (D-29)
+    implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
     implementation 'org.springframework.boot:spring-boot-starter-jdbc'
+    implementation 'org.springframework.boot:spring-boot-starter-validation'
+    // MQTT client (spec §6, D-25): persistent session, 수동 ack
+    implementation 'org.eclipse.paho:org.eclipse.paho.client.mqttv3:1.2.5'
     runtimeOnly 'org.postgresql:postgresql'
 
     testImplementation 'org.springframework.boot:spring-boot-starter-test'

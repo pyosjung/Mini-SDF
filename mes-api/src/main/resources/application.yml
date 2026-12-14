@@ -6,9 +6,37 @@ spring:
     url: ${MES_DB_URL:jdbc:postgresql://localhost:5432/sdf}
     username: ${POSTGRES_USER:sdf}
     password: ${POSTGRES_PASSWORD:}
+  jpa:
+    # 화면 요청이 끝날 때까지 DB 연결을 잡아 두지 않는다 (transaction 안에서만 entity를 읽는다)
+    open-in-view: false
+    hibernate:
+      # schema 원본은 db/init. Hibernate는 entity와 schema가 맞는지만 검사한다 (D-29)
+      ddl-auto: validate
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+  jackson:
+    # JSON field 이름은 MQTT payload·DB column과 같은 snake_case (spec §6 REST API)
+    property-naming-strategy: SNAKE_CASE
+    default-property-inclusion: always
+  mvc:
+    # 오류 응답은 RFC 7807 Problem Details
+    problemdetails:
+      enabled: true
 
 server:
   port: ${MES_HTTP_PORT:8080}
+
+msdf:
+  mqtt:
+    # false면 MQTT에 붙지 않는다 (DB만 쓰는 test용)
+    enabled: ${MES_MQTT_ENABLED:true}
+    url: tcp://${MQTT_HOST:localhost}:${MQTT_PORT:1883}
+    client-id: mes-api
+    max-reconnect-s: ${MES_MQTT_MAX_RECONNECT_S:10}
+  # dispatch 목록에 담는 QUEUED 차 수 (spec §2 dispatch)
+  sequence-window: ${MES_SEQUENCE_WINDOW:20}
 
 management:
   endpoints:

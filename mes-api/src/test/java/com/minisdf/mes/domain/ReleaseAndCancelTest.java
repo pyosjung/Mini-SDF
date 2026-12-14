@@ -5,7 +5,6 @@ import static com.minisdf.mes.domain.Fixtures.finished;
 import static com.minisdf.mes.domain.Fixtures.launched;
 import static com.minisdf.mes.domain.Fixtures.queued;
 import static com.minisdf.mes.domain.Fixtures.t;
-import static com.minisdf.mes.domain.Fixtures.view;
 import static com.minisdf.mes.domain.Fixtures.wo;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -20,94 +19,96 @@ class ReleaseAndCancelTest {
 
     @Test
     void releaseCreatesQueuedUnitsAfterLastSeqNo() {
-        ProductionRules.Release r = ProductionRules.release(wo(17, 3, WorkOrderStatus.PLANNED), "AVANTE", 152, t(5));
+        WorkOrder w = wo(17, 3, WorkOrderStatus.PLANNED);
 
-        assertThat(r.workOrder().status()).isEqualTo(WorkOrderStatus.RELEASED);
-        assertThat(r.workOrder().releasedAt()).isEqualTo(t(5));
-        assertThat(r.newUnits()).extracting(VehicleUnit::unitId)
+        List<VehicleUnit> created = w.release(152, t(5));
+
+        assertThat(w.getStatus()).isEqualTo(WorkOrderStatus.RELEASED);
+        assertThat(w.getReleasedAt()).isEqualTo(t(5));
+        assertThat(created).extracting(VehicleUnit::getUnitId)
                 .containsExactly("U000000153", "U000000154", "U000000155");
-        assertThat(r.newUnits()).allSatisfy(u -> {
-            assertThat(u.status()).isEqualTo(UnitStatus.QUEUED);
-            assertThat(u.workOrderId()).isEqualTo(17);
-            assertThat(u.vehicleModel()).isEqualTo("AVANTE");
-            assertThat(u.relaunchCount()).isZero();
+        assertThat(created).allSatisfy(u -> {
+            assertThat(u.getStatus()).isEqualTo(UnitStatus.QUEUED);
+            assertThat(u.getWorkOrder()).isSameAs(w);
+            assertThat(u.getVehicleModel()).as("계획의 차종").isEqualTo("AVANTE");
+            assertThat(u.getRelaunchCount()).isZero();
+            assertThat(u.getLaunchedAt()).isNull();
         });
+        assertThat(w.getUnits()).containsExactlyElementsOf(created);
     }
 
     @Test
     void firstReleaseStartsAtSeqNoOne() {
-        ProductionRules.Release r = ProductionRules.release(wo(1, 1, WorkOrderStatus.PLANNED), "AVANTE", 0, T0);
-
-        assertThat(r.newUnits()).extracting(VehicleUnit::unitId).containsExactly("U000000001");
+        assertThat(wo(1, 1, WorkOrderStatus.PLANNED).release(0, T0)).extracting(VehicleUnit::getUnitId)
+                .containsExactly("U000000001");
     }
 
     @Test
     void seqNoUpToNineDigitsIsAllowedButNotBeyond() {
         long max = VehicleUnit.MAX_SEQ_NO;
-        ProductionRules.Release r = ProductionRules.release(wo(1, 2, WorkOrderStatus.PLANNED), "AVANTE", max - 2, T0);
-        assertThat(r.newUnits().get(1).unitId()).isEqualTo("U999999999");
-
-        assertThatThrownBy(() -> ProductionRules.release(wo(1, 2, WorkOrderStatus.PLANNED), "AVANTE", max - 1, T0))
-                .isInstanceOf(IllegalStateException.class);
+        assertThat(wo(1, 2, WorkOrderStatus.PLANNED).release(max - 2, T0).get(1).getUnitId()).isEqualTo("U999999999");
+        WorkOrder over = wo(1, 2, WorkOrderStatus.PLANNED);
+        assertThatThrownBy(() -> over.release(max - 1, T0)).isInstanceOf(IllegalStateException.class);
+        assertThat(over.getStatus()).as("거절되면 바뀌지 않는다").isEqualTo(WorkOrderStatus.PLANNED);
+        assertThat(over.getUnits()).isEmpty();
         assertThatThrownBy(() -> VehicleUnit.unitIdOf(0)).isInstanceOf(IllegalArgumentException.class);
     }
 
     @ParameterizedTest
     @EnumSource(value = WorkOrderStatus.class, names = "PLANNED", mode = EnumSource.Mode.EXCLUDE)
     void onlyPlannedCanBeReleased(WorkOrderStatus status) {
-        assertThatThrownBy(() -> ProductionRules.release(wo(1, 1, status), "AVANTE", 0, T0))
-                .isInstanceOf(IllegalTransitionException.class);
+        assertThatThrownBy(() -> wo(1, 1, status).release(0, T0)).isInstanceOf(IllegalTransitionException.class);
     }
 
     @Test
     void cancelReleasedCancelsAllQueuedUnitsAndRepublishes() {
         WorkOrder w = wo(17, 2, WorkOrderStatus.RELEASED);
-        Outcome o = ProductionRules.cancel(view(List.of(w), queued(1, 17), queued(2, 17)), w, t(9));
+        queued(1, w);
+        queued(2, w);
 
-        assertThat(o.changedUnits()).extracting(VehicleUnit::status)
+        assertThat(w.cancel(t(9))).as("투입 대기 목록이 바뀜").isTrue();
+
+        assertThat(w.getUnits()).extracting(VehicleUnit::getStatus)
                 .containsExactly(UnitStatus.CANCELLED, UnitStatus.CANCELLED);
-        assertThat(o.changedWorkOrders()).singleElement().satisfies(x -> {
-            assertThat(x.status()).isEqualTo(WorkOrderStatus.CANCELLED);
-            assertThat(x.completedAt()).isEqualTo(t(9));
-        });
-        assertThat(o.publishDispatch()).isTrue();
+        assertThat(w.getStatus()).isEqualTo(WorkOrderStatus.CANCELLED);
+        assertThat(w.getCompletedAt()).isEqualTo(t(9));
     }
 
     @Test
     void cancelInProgressLeavesUnitsInLineAndFinishedUntouched() {
         WorkOrder w = wo(17, 3, WorkOrderStatus.IN_PROGRESS);
-        Outcome o = ProductionRules.cancel(
-                view(List.of(w), finished(1, 17, UnitStatus.GOOD), launched(2, 17, "b"), queued(3, 17)), w, T0);
+        finished(1, w, UnitStatus.GOOD);
+        launched(2, w, "b");
+        queued(3, w);
 
-        assertThat(o.changedUnits()).singleElement().satisfies(u -> {
-            assertThat(u.unitId()).isEqualTo("U000000003");
-            assertThat(u.status()).isEqualTo(UnitStatus.CANCELLED);
-        });
+        w.cancel(T0);
+
+        assertThat(w.getUnits()).extracting(VehicleUnit::getStatus)
+                .containsExactly(UnitStatus.GOOD, UnitStatus.LAUNCHED, UnitStatus.CANCELLED);
     }
 
     @Test
     void cancelWithNothingQueuedDoesNotRepublish() {
         WorkOrder w = wo(17, 1, WorkOrderStatus.IN_PROGRESS);
-        Outcome o = ProductionRules.cancel(view(List.of(w), launched(1, 17, "b")), w, T0);
+        launched(1, w, "b");
 
-        assertThat(o.changedUnits()).isEmpty();
-        assertThat(o.publishDispatch()).isFalse();
+        assertThat(w.cancel(T0)).isFalse();
+        assertThat(w.getUnits().get(0).getStatus()).isEqualTo(UnitStatus.LAUNCHED);
     }
 
     @Test
     void cancelPlannedHasNoUnits() {
         WorkOrder w = wo(17, 5, WorkOrderStatus.PLANNED);
-        Outcome o = ProductionRules.cancel(view(List.of(w)), w, T0);
 
-        assertThat(o.changedWorkOrders()).extracting(WorkOrder::status).containsExactly(WorkOrderStatus.CANCELLED);
-        assertThat(o.publishDispatch()).isFalse();
+        assertThat(w.cancel(T0)).isFalse();
+        assertThat(w.getStatus()).isEqualTo(WorkOrderStatus.CANCELLED);
     }
 
     @ParameterizedTest
     @EnumSource(value = WorkOrderStatus.class, names = {"DONE", "CANCELLED"})
     void terminalWorkOrderCannotBeCancelled(WorkOrderStatus status) {
         WorkOrder w = wo(17, 1, status);
-        assertThatThrownBy(() -> ProductionRules.cancel(view(List.of(w), finished(1, 17, UnitStatus.GOOD)), w, T0))
-                .isInstanceOf(IllegalTransitionException.class);
+        finished(1, w, UnitStatus.GOOD);
+        assertThatThrownBy(() -> w.cancel(T0)).isInstanceOf(IllegalTransitionException.class);
     }
 }
