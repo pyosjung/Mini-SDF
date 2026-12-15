@@ -1,0 +1,24 @@
+# 2026-12-16 simulator warm 재시작 구현 (D-26, D-30)
+
+- **요청**
+  - simulator warm 재시작 구현 PR 진행
+  - session 정리
+- **AI가 한 것**
+  - [PR #60](https://github.com/pyosjung/Mini-SDF/pull/60) `[고위험 3]` simulator warm 재시작 구현. 설계(D-30, spec §1 "simulator 재시작과 상태 보존")대로 만들었다.
+    - 새 `simulator/state.py`: line 상태 ↔ JSON 순수 변환과 읽기 검사(형식 version·설비 구성·`SIM_SPEED`·필수 값과 자료형), 임시 file → `fsync` → `os.replace` 저장, 읽을 수 없는 file은 `.broken`으로 남기고 cold start, 저장 실패면 file 삭제, `python -m simulator.state discard`.
+    - `server.py`: tick의 event를 unit buffer에 넣은 뒤·OPC UA 변수를 쓰기 전에 저장, 고장·수리·dispatch method는 결과를 돌려주기 전에 저장. warm 재시작이면 `Seq`·`GoodTotal`·`NgTotal`·`UnitSeq` 초기값을 저장된 값으로 쓴다.
+    - `orders.py`: 투입 기억을 최근 1000개로 묶음. compose에 `SIM_STATE_FILE`과 named volume `simulator-state`.
+    - Docker 확인에서 설계에 없던 문제를 찾았다: OPC UA 변수는 마지막 값만 들고 gateway는 200 ms마다 가져가므로, simulator가 꺼질 때 gateway가 아직 읽지 않은 마지막 tick의 telemetry가 사라져 ingest가 `seq` 누락 경고를 남겼다 (cold start 때는 `seq`가 1로 돌아가 보이지 않았다). 정상 종료 때 마지막 tick 뒤 1초 기다렸다 server를 닫게 했고, SIGKILL은 spec §1에 한계로 적었다.
+    - Docker 확인 7가지: 생산 중 `restart`·SIGKILL 뒤 같은 `boot_id`로 재공이 이어서 끝나고 모든 차 `relaunch_count = 0`, 고장 중 재시작 뒤에도 `DOWN`과 열린 비가동 1행 유지, 지우기 명령으로 cold start하면 재공 `relaunch_count = 1`, 깨진 file은 `.broken`과 cold start, 저장 시간 평균 13 ms·최대 21 ms(230 KB), 1초 대기 뒤 재시작 4번 경고 없음.
+    - Codex 1차 지적(P2): 상태 file의 투입·실적 event는 `unit_seq`만 검사해 `kind`·`equipment`가 빠진 event도 받아들였다(gateway가 건너뛰어 실적이 사라질 수 있음) → event 필수 field 검사 추가. 같은 commit에서 CI 실패(test file 이름이 gateway와 겹쳐 root pytest 수집이 멈춤)도 고침(0ed8912). 2차 지적 없음, CI 통과. 사람이 merge.
+  - 첫 Docker 확인에서 10대 중 NG가 5대라 이 PR 때문인지 확인했다: 이 branch와 main을 같은 seed로 562대 돌리면 둘 다 NG 10%로 같아 무관(고정 seed 앞부분 난수).
+  - session 정리: ai-log의 표 밖에 붙어 있던 12-14 행을 표 안으로 옮김.
+- **사람의 결정**
+  - PR #60 merge.
+- **commit·PR**: #60 (df9a664, 0ed8912), session 정리 (#54에 추가. #54가 아직 merge되지 않아 같은 문서를 고치는 새 branch를 만들면 충돌하므로 같은 branch에 더함)
+- **token**: 요청 67, 도구 112, cache 읽기 8,848.8k, 출력 74.1k, API 환산 $4.61 (`docs/token-log.md`, session 정리 요청 전 기준)
+- **다음 할 일**
+  - **수직 slice**: mes-api 조회 endpoint `GET /api/equipment` + dashboard 화면 1개 (roadmap 2주차 남은 항목, 계획 완료일 12-21). 조회 API(mes-api PR 4)는 집계라 `JdbcClient`(D-29). dashboard 기술 stack이 spec에 정해져 있는지 먼저 보고, 없으면 설계 PR(checklist 1번). 조회 API 부분은 Codex 작업 memo 후보.
+  - test는 저장소 root에서 `python -m pytest -q`로 돌린다 (module folder 안에서만 돌리면 test file 이름 충돌을 놓친다, PR #60).
+  - Docker가 필요한 작업 전에 `docker info`로 Docker Desktop이 켜져 있는지 먼저 본다. Git Bash에서 container 안 경로(`/api/...`)를 인자로 넘길 때는 `MSYS_NO_PATHCONV=1`.
+  - 그대로 남은 것: dashboard 작업 때 정지 중 `equipment_down` alarm이 60초마다 쌓이는 것을 그대로 둘지 검토. 확장 track 후보: 투입 순서 고정 구간(frozen zone), 도장 뒤 재서열(PBS). 투입 보고와 실적을 둘 다 놓친 차는 cold start 때 다시 투입될 수 있다 (PR #52 본문의 한계). SIGKILL 때 마지막 tick telemetry 1~2건 손실(spec §1 한계).
