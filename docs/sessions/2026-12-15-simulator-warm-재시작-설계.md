@@ -1,0 +1,34 @@
+# 2026-12-15 simulator warm 재시작 설계 (D-30), PR 본문 그림 규칙
+
+- **요청**
+  - 다음 할 일 진행 → mes-api PR 2·3이 이미 merge돼 있어 roadmap 순서대로 simulator warm 재시작 설계(D-26)를 함
+  - 저장 시점 선택 (tick마다 저장 vs 정상 종료 때만 저장)
+  - 무엇이 문제였고 어떻게 해결했는지 3줄 요약
+  - 앞으로 PR에는 문제와 해결을 그림으로 그려 달라는 요청
+  - 질문: warm 재시작 뒤에도 기동 ID가 같은가, 원래는 상태 file을 저장하지 않았는가, 상태 file 저장과 투입이 하나의 transaction인가, 실적 buffer에 남아 있으면 상태 file이 필요 없지 않은가
+  - session 정리
+- **AI가 한 것**
+  - [PR #58](https://github.com/pyosjung/Mini-SDF/pull/58) 설계 PR (문서만, D-30). simulator code를 읽어 저장할 상태를 정하고, 저장 시점이 결과를 좌우한다는 것을 찾았다.
+    - 문제: 바깥(gateway → MES·ingest)이 이미 본 것보다 오래된 상태로 복원하면 (1) 저장 뒤 투입한 차가 MES에서 영원히 끝나지 않고 (2) `UnitSeq`가 gateway `acked`보다 작아져 event를 건너뛰고 (3) 설비 `seq`가 되돌아가 telemetry가 한동안 안 나간다.
+    - 해결: tick마다 OPC UA 쓰기 **전에** 상태 file을 저장한다(임시 file → `fsync` → `os.replace`). method도 결과를 돌려주기 전에 저장. 저장 실패면 file을 지워 다음 재시작을 cold start로, 깨진 file·설비 구성·`SIM_SPEED` 불일치면 cold start하고 `.broken`으로 남긴다. 꺼진 시간은 line이 멈춘 것으로 본다. 투입 기억은 최근 1000개로 묶는다. cold start는 simulator를 멈추고 `python -m simulator.state discard`.
+    - mes-api(`ProductionRules.onSimulatorOnline`)와 gateway는 같은 기동 ID면 이어 가므로 고치지 않는다는 것을 code로 확인했다.
+    - Codex 1차 지적(P2): 작업 중인 차에 들인 작업 시간(`_elapsed_unit_s`)이 저장 항목에 없어 재시작 뒤 cycle time이 틀린다 → 저장 항목과 확인용 test에 추가(3cf6845). 2차 지적 없음. 사람이 merge.
+    - PR 본문에 mermaid 그림(문제: sequenceDiagram, 해결: flowchart)을 나중에 추가했다.
+  - [PR #59](https://github.com/pyosjung/Mini-SDF/pull/59) `[저위험]` AGENTS.md 규칙: PR 본문에 문제·해결 그림(mermaid)을 넣고, 그림 아래 문장 설명을 둔다. 흐름이 없는 변경은 생략 이유를 적는다. Codex review 기준에도 추가. Codex 지적 없음. 사람이 merge.
+  - 질문 답변
+    - 기동 ID는 "line 기억을 새로 시작한 시각"(cold start 시각)이 된다. warm 재시작에 새 ID를 주면 MES가 line에 남아 있는 차를 되돌려 같은 차가 두 대 생긴다. 재시작 사실은 `sys/connection/simulator`의 offline·online으로 남는다.
+    - 지금은 상태 file 자체가 없다(전부 memory). 설계는 투입 여부와 상관없이 tick마다 전체를 저장한다. 아직 구현 전이라 지금 재시작은 예전처럼 cold start다.
+    - 엄밀한 transaction은 아니다. 한 thread에서 `await` 없이 "계산 → 저장 → OPC UA 쓰기"를 하고, `os.replace`가 확정 시점이다. 그 전에 죽으면 그 tick은 없던 일, 그 뒤에 죽으면 file이 바깥보다 앞서는데 event가 실적 buffer에 있어 gateway가 가져간다. "file ≥ 바깥"만 지킨다. MES DB까지 묶는 분산 transaction은 아니고 최소 한 번 전달 + 중복 무시로 맞춘다.
+    - 실적 buffer도 memory라 상태 file에 같이 저장해야 살아남는다. 또 실적 buffer에는 설비 안 차의 진행률·buffer의 차·열화 같은 line 상태가 없다.
+- **사람의 결정**
+  - warm 재시작 저장 시점: tick마다 저장 (D-30).
+  - PR 본문에 문제·해결 그림을 넣는다 (AGENTS.md, PR #59).
+  - PR #58, #59 merge.
+- **commit·PR**: #58 (4c45717, 3cf6845), #59 (4a0f0dd), session 정리 (#54에 추가. #54가 merge되지 않아 같은 문서를 고치는 새 branch를 만들면 충돌하므로 같은 branch에 더함)
+- **token**: 요청 51, 도구 79, cache 읽기 6,887.3k, 출력 55.8k, API 환산 $3.74 (`docs/token-log.md`, session 정리 요청 전 기준)
+- **다음 할 일**
+  - **simulator warm 재시작 구현 PR** `[고위험 3]` (설계는 D-30·spec §1 "simulator 재시작과 상태 보존"으로 끝남, 설계 PR 불필요). 고칠 곳: `simulator/`(상태 ↔ JSON 순수 함수, 읽기 검사, 저장 I/O, tick 순서, method 뒤 저장, 투입 기억 1000개, `python -m simulator.state discard`), `docker-compose.yml`(`SIM_STATE_FILE`, named volume `simulator-state`), `simulator/README.md`. 단위 test와 Docker 확인 6가지는 D-30 "확인 방법" 그대로. PR 본문에 문제·해결 mermaid 그림을 넣는다 (AGENTS.md).
+  - 그다음 수직 slice: `GET /api/equipment` + dashboard 화면 1개. 조회 API(mes-api PR 4)는 집계라 `JdbcClient`(D-29). Codex 작업 memo 후보.
+  - Docker가 필요한 작업 전에 `docker info`로 Docker Desktop이 켜져 있는지 먼저 본다. 장애를 흉내 낼 때는 그 장애가 실제로 처리 실패를 만드는 시간인지 먼저 계산한다.
+  - 2주차 계획 완료일이 12-21이다. warm 재시작이 밀리면 D-22 순서대로 3주차로 미루고 수직 slice를 먼저 한다.
+  - 그대로 남은 것: dashboard 작업 때 정지 중 `equipment_down` alarm이 60초마다 쌓이는 것을 그대로 둘지 검토. 확장 track 후보: 투입 순서 고정 구간(frozen zone), 도장 뒤 재서열(PBS). 투입 보고와 실적을 둘 다 놓친 차는 재시작 때 다시 투입될 수 있다 (PR #52 본문의 한계).

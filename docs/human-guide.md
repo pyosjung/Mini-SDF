@@ -51,15 +51,25 @@
 - **작업 중**: 결정이 필요하면 AI가 묻는다. 이해 안 되는 설명은 바로 되묻는다. (되물어서 AI 오류를 잡은 사례가 `docs/ai-log.md`에 있다)
 - **끝**: "session 정리해 줘"라고 하면 session 요약·token 기록을 남긴다.
 
-## 지금 내가 할 일 (2026-12-13 기준)
-- [ ] session 정리 PR(2026-12-13): Claude가 "merge하셔도 됩니다"라고 하면 merge. merge된 PR page의 **Revert button은 누르지 않는다** (PR #37)
+## 지금 내가 할 일 (2026-12-16 기준)
+- [ ] Codex에 mes-api 조회 API 넘기기 (설계 PR #61 merge됨): "docs/tasks/codex-mes-equipment-api.md 작업 memo대로 작업하고 PR을 열어 줘". Claude에게 "Codex에 넘겨 줘"라고 해도 된다
+- [ ] PR #62(study 문서): Codex 지적 없음, CI 통과 → merge
+- [ ] `docs/study/dashboard-web.md` 읽어 보기: dashboard가 mes-api를 nginx proxy로 부르는 이유(CORS가 필요 없음), `VITE_` 환경변수가 build할 때 정해지는 이유를 설명할 수 있으면 된다
+- [ ] dashboard 설계 읽어 보기: `docs/spec.md` §7. 설비 card의 상태 표시 우선순위("연결 끊김"이 고장보다 먼저인 이유)와, mes-api가 멈췄을 때와 simulator가 멈췄을 때 화면이 어떻게 다르게 보이는지
+- [ ] GitHub에서 원격 branch `feat/mes-api-mqtt` 지우기 (JPA로 바꾸기 전 version, PR 없음, 쓰지 않음)
+- [ ] mes-api DB 접근 규칙 읽어 보기: `mes-api/README.md`의 DB 절. 어떤 table을 JPA로, 어떤 조회를 SQL로 하는지와 섞을 때 주의할 점을 설명할 수 있으면 된다
+- [ ] 작업지시를 하달해야 차가 투입된다 (PR #57부터 compose `SIM_FREE_RUN=false`): `POST /api/plans` → `POST /api/work-orders` → `/release`, 예시는 `mes-api/README.md` "사용 예". MES 없이 data를 만들려면 `.env`에 `SIM_FREE_RUN=true`
+- [ ] PR #60(simulator warm 재시작) merge 뒤 local에서 `docker compose up --build -d` 한 번. 새 volume `simulator-state`가 생기고 처음 한 번은 cold start, 그 뒤 재시작부터 warm 재시작이다. DB 초기화는 필요 없다. `docker compose logs simulator`의 첫 줄이 `warm restart (boot …)`인지 `cold start (boot …)`인지로 구분된다
+- [ ] simulator warm 재시작 읽어 보기: `simulator/README.md`의 "재시작과 상태 보존" 절. 왜 tick마다 OPC UA에 쓰기 **전에** 저장하는지(오래된 상태로 복원하면 MES의 차가 끝나지 않음), warm 재시작에서 기동 ID가 그대로인 이유, 종료 전 1초를 기다리는 이유(gateway가 아직 읽지 않은 마지막 tick)를 설명할 수 있으면 된다
+- [ ] 일부러 cold start하는 법 (필요할 때): `docker compose stop simulator` → `docker compose run --rm --no-deps simulator python -m simulator.state discard` → `docker compose start simulator`. `docker compose down -v`도 DB와 함께 상태 file을 지운다
+- [ ] session 정리 PR(2026-12-14·15·16 세 번째 session까지, #54): Claude가 "merge하셔도 됩니다"라고 하면 merge. merge된 PR page의 **Revert button은 누르지 않는다** (PR #37)
 - [ ] PR #50(MES table) merge 뒤 local DB 초기화를 아직 안 했다면: `docker compose down -v` → `docker compose up --build`. 그 뒤 browser에서 `http://localhost:8080/actuator/health`가 `"status":"UP"`인지 본다. 지금까지 쌓인 telemetry·실적 data는 지워진다
 - [ ] mes-api Spring Boot version 정하기 (급하지 않음): spec이 "Spring Boot 3"이라 3.x 마지막 version(3.5.16)을 썼다. 최신은 4.x다. 그대로 둘지, 4.x로 올리고 spec을 고칠지
 - 참고: Codex의 GitHub PR review(`@codex review`)는 ChatGPT Plus 이상에서만 된다. 구독이 끊기면 Claude PR을 merge할 기준(다른 AI의 review)을 채울 수 없다
 - [ ] 차 1대 단위 투입이 어떻게 동작하는지 읽어 보기: `simulator/README.md`의 "투입 순서" 절. 기동 ID(`boot_id`)를 맞춰야 투입하는 이유(재시작 뒤 완성된 차를 다시 만들지 않기 위해)를 설명할 수 있으면 된다. 다음 mes-api가 이 반대편을 만든다
 - [ ] MES 설계 읽어 보기: `docs/spec.md` §6 (차 상태 전이, 재시작 때 재공 되돌리기, 비가동, OEE). 다음 구현이 이대로 만들어진다
+- [ ] mes-api 상태 계산 읽어 보기: `mes-api/README.md`의 "상태 계산" 절. 투입 보고 없이 실적만 온 차, 취소와 투입이 엇갈린 차, simulator 재시작 때 line 안에 있던 차가 각각 어떻게 처리되는지 설명할 수 있으면 된다
 - 참고: OPC UA node는 화면 도구 없이 명령으로 볼 수 있다: `docker compose exec gateway uals -u opc.tcp://simulator:4840/msdf/ -n "ns=2;s=Plant1" -d 3`, 값 하나는 `uaread … -n "ns=2;s=ASSY-02.VibrationMmS"` (UaExpert는 login 문제로 생략, Node-RED는 확장 track)
-- 참고: 지금 compose는 `SIM_FREE_RUN=true`라서 MES 지시 없이도 작업지시 없는 차가 계속 투입된다. mes-api는 PR #50부터 compose에 있지만 아직 MQTT에 붙지 않는다. mes-api가 MQTT로 투입 순서를 보내는 PR(mes-api 3번째 PR)에서 `false`로 바뀐다
 - [ ] PR #33 본문의 "spec에 적지 않은 세부" 5가지가 생각과 맞는지 (asyncua 2.1.0, Null 쓰기 검사 끄기, 영역 NodeId, 깨진 dispatch는 기억 안 함, seq 0은 안 보냄)
 - [ ] module 설명서 읽어 보기: `simulator/README.md` → `gateway/README.md` → `ingest/README.md` → `db/README.md`
 - [ ] `docs/study/opcua-gateway.md` 읽어 보기. 이해 안 되는 곳은 물어보기

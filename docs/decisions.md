@@ -351,7 +351,8 @@ AI가 대화를 바탕으로 쓰고 사람이 검토한다. 결정은 사람이 
 - 검토한 대안: cold start만 유지 — 평소 재시작에도 재공이 사라져 현업과 다르다. warm 재시작만 — memory 초기화 뒤 MES 재동기화(실제로 필요한 기능)를 보여 줄 수 없다.
 - 감수한 점: 저장 주기 사이에 죽으면 그 사이의 변화가 빠질 수 있다 (설계 PR에서 다룬다). 고위험(1, 3)이라 설계 PR을 먼저 연다.
 
-### D-27 취소된 작업지시의 재공과 작업지시 완료 시각 (2026-12-14) — 제안 (설계 PR merge로 확정)
+### D-27 취소된 작업지시의 재공과 작업지시 완료 시각 (2026-12-14) — 확정 (설계 PR #53 merge로)
+- 사람 확인 (2026-12-14): 설계 PR #53을 merge해 제안 1~3을 그대로 쓰기로 함
 - 상황: mes-api 상태 계산(PR #52)을 만들다 spec §6이 정하지 않은 경우 두 가지를 찾았다. Codex review(PR #52)가 새 결정은 설계 PR로 먼저 나누라고 지적해(D-17) 이 PR로 분리했다.
 - 제안 (AI)
   1. simulator가 새 기동으로 연결됐을 때, 실적이 없는 옛 기동 재공 중 **작업지시가 `CANCELLED`인 차는 `QUEUED`로 되돌리지 않고 `CANCELLED`로 둔다.**
@@ -457,11 +458,12 @@ AI가 대화를 바탕으로 쓰고 사람이 검토한다. 결정은 사람이 
   - 저장도 지우기도 실패하는 상태에서 재시작하면 오래된 상태로 복원될 수 있다.
   - `SIM_SPEED`를 바꾸면 재공이 사라진다 (cold start).
   - 투입 기억을 1000개로 묶었으므로 `MES_SEQUENCE_WINDOW`를 수백 대로 올리면 함께 올려야 한다.
+- 구현에서 더한 세부 (AI 제안, [PR #60](https://github.com/pyosjung/Mini-SDF/pull/60) merge로 반영): 정상 종료(SIGTERM) 때 마지막 tick을 쓴 뒤 1초 기다렸다 OPC UA server를 닫는다. Docker 확인에서 gateway가 아직 읽지 않은 마지막 tick의 telemetry가 종료와 함께 사라져 ingest가 `seq` 누락 경고를 남기는 것을 찾았다 (cold start만 할 때는 `seq`가 1로 돌아가 보이지 않았다). SIGKILL에서는 막을 수 없어 spec §1에 한계로 적었다. 검토한 대안: 마지막 몇 tick의 telemetry를 unit buffer처럼 쌓아 두고 gateway가 가져가게 하기 — gateway·OPC UA 주소 공간까지 바뀌는 여러 module 작업이라 1~2건 손실에 비해 과하다.
 - 확인 방법 (구현 PR)
   - 단위 test: 저장 → 복원한 line과 원래 line에 같은 tick을 주면 같은 telemetry·event가 나온다 (난수 상태 포함, 설비 고장 중·차를 든 채 `BLOCKED`·buffer가 찬 상태 포함). 열화가 진행되는 설비가 차를 작업하던 중에 저장 → 복원한 뒤 그 차가 끝날 때의 `cycle_time_s`가 원래 line과 같다. 깨진 JSON·필수 값 없음·형식 version·설비 구성·`SIM_SPEED` 불일치 → cold start와 `.broken`. 저장 실패 → file 삭제. tick에서 OPC UA 쓰기보다 저장이 먼저. 투입 기억 1000개 경계(1000번째는 기억, 1001번째에서 가장 오래된 것이 빠짐). unit buffer가 가득 찬 상태 복원.
   - Docker (`msdf-prtest`): (1) 10대 하달 → 생산 중 `docker compose restart simulator` → `boot_id` 그대로, 모든 차 `relaunch_count = 0`, 작업지시별 GOOD+NG = 10, ingest와 MES 실적 일치, gateway·ingest log에 seq 재시작·누락 경고 없음. (2) 생산 중 `docker compose kill simulator`(SIGKILL) 뒤 `start` → (1)과 같은 결과. (3) ASSY-02 고장으로 `DOWN` 중 재시작 → 켜진 뒤에도 `DOWN`, `downtime` 열린 1행 유지 → `repair` → 닫힌 1행, `end_estimated = false`. (4) 지우기 명령으로 cold start → 새 `boot_id`, 재공 `relaunch_count = 1`, GOOD+NG = 10. (5) 상태 file을 깨뜨리고 재시작 → cold start, `.broken` 남음. (6) tick 저장 시간 평균·최대.
 
-### D-31 수직 slice: `GET /api/equipment` 형식과 dashboard "line 현황" 화면의 구성·갱신 방식 (2026-12-16) — 제안 (설계 PR merge로 확정)
+### D-31 수직 slice: `GET /api/equipment` 형식과 dashboard "line 현황" 화면의 구성·갱신 방식 (2026-12-16) — 확정 (설계 PR #61 merge로)
 - 상황: roadmap 2주차의 수직 slice(mes-api 조회 endpoint 1개 + dashboard 화면 1개)를 시작하려 했다. 기술 stack은 React + TypeScript로 정해져 있지만(roadmap), 다음이 정해지지 않았다.
   `GET /api/equipment`의 응답 field, "현재 상태"가 낡았는지 누가 어떻게 판단하는지, 화면이 mes-api를 어떻게 부르는지(다른 origin이면 CORS가 필요), 얼마나 자주 갱신하는지, 실패했을 때 화면이 어떻게 보이는지, Docker로 어떻게 띄우는지.
 - 제안 (AI, spec §6 "설비 현재 상태", §7)
