@@ -29,13 +29,14 @@ def utc(value: datetime) -> datetime:
     return value if value.tzinfo else value.replace(tzinfo=timezone.utc)
 
 
-def run_with_server(scenario, unit_buffer: int = 1000, free_run: bool = True):
-    """Start a LineServer for a fresh line and run `scenario(server, client, ns)`."""
+def run_with_server(scenario, unit_buffer: int = 1000, free_run: bool = True, save=None, line=None, units=None):
+    """Start a LineServer (a fresh line unless `line` is given) and run `scenario(server, client, ns)`."""
 
     async def main():
         url = f"opc.tcp://127.0.0.1:{free_port()}/msdf/"
-        line = build_line(Settings(free_run=free_run), NOW)
-        server = await LineServer.create(url, line, LINE, UnitBuffer(unit_buffer), line.boot_id)
+        ln = line or build_line(Settings(free_run=free_run), NOW)
+        buf = units or UnitBuffer(unit_buffer)
+        server = await LineServer.create(url, ln, LINE, buf, ln.boot_id, save)
         async with server:
             async with Client(url) as client:
                 ns = await client.get_namespace_index(NAMESPACE_URI)
@@ -323,3 +324,73 @@ def test_one_read_never_mixes_two_ticks():
         assert len(seen) > 10  # ticks really did advance during the reads
 
     run_with_server(scenario)
+
+
+# ----- warm restart: save before anything is visible (docs/spec.md §1 "simulator 재시작과 상태 보존") -----
+
+
+def test_tick_saves_after_events_are_buffered_and_before_any_write(monkeypatch):
+    order = []
+
+    async def scenario(server, client, ns):
+        real_write = server._write
+
+        async def write(nid, value, stamp):
+            order.append("write")
+            await real_write(nid, value, stamp)
+
+        monkeypatch.setattr(server, "_write", write)
+        seen = 0
+        for i in range(80):  # free-run: units start finishing after about 45 ticks
+            order.clear()
+            telemetry, events = server.line.step(10.0, NOW + timedelta(seconds=i))
+            before = server.units.last_seq
+            await server.publish_tick(NOW + timedelta(seconds=i), telemetry, events)
+            assert order[0] == ("save", before + len(events))  # events already in the saved buffer
+            assert order.count(("save", before + len(events))) == 1 and order[1:] == ["write"] * (len(order) - 1)
+            seen += len(events)
+        assert seen > 0
+
+    line = build_line(Settings(free_run=True), NOW)
+    units = UnitBuffer(1000)
+
+    def save():
+        order.append(("save", units.last_seq))
+
+    run_with_server(scenario, save=save, line=line, units=units)
+
+
+def test_methods_save_before_returning():
+    saves = []
+
+    async def scenario(server, client, ns):
+        ctl = client.get_node(ua.NodeId("LineController", ns))
+        await machine(client, ns, "ASSY-02").call_method(f"{ns}:InjectFault")
+        assert saves == [True] and server.line.by_code["ASSY-02"].fault_active
+        await machine(client, ns, "ASSY-02").call_method(f"{ns}:Repair")
+        assert len(saves) == 2
+        payload = json.dumps({"boot_id": server.line.boot_id, "units": []})
+        await ctl.call_method(f"{ns}:ApplyDispatch", payload)
+        assert len(saves) == 3
+        await ctl.call_method(f"{ns}:FetchUnits", 0)
+        assert len(saves) == 3  # reading changes nothing
+
+    run_with_server(scenario, save=lambda: saves.append(True))
+
+
+def test_warm_restart_serves_the_saved_numbers_before_the_first_tick():
+    line = build_line(Settings(free_run=True), NOW)
+    units = UnitBuffer(1000)
+    for i in range(80):
+        _, events = line.step(10.0, NOW + timedelta(seconds=i))
+        for e in events:
+            units.append(e)
+    assert units.last_seq > 0
+
+    async def scenario(server, client, ns):
+        assert await var(client, ns, "LineController", "UnitSeq").read_value() == units.last_seq
+        m = line.by_code["ASSY-03"]
+        values = await read_machine(client, ns, "ASSY-03")
+        assert (values["seq"], values["good_total"], values["ng_total"]) == (m.seq, m.good_total, m.ng_total)
+
+    run_with_server(scenario, line=line, units=units)
