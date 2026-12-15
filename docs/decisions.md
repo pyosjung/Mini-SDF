@@ -432,7 +432,7 @@ AI가 대화를 바탕으로 쓰고 사람이 검토한다. 결정은 사람이 
 - 결정 (사람, 2026-12-15): **tick마다 저장한다.** 정상 종료 때만 저장하는 방식(아래 대안)과 비교해 골랐다. 갑자기 죽어도 warm 재시작이 되는 것이 실제 PLC 보존 memory와 같기 때문이다.
 - 제안 (AI, spec §1 "simulator 재시작과 상태 보존")
   1. **저장 순서**: tick 계산 → 상태 file 저장 → OPC UA 변수 쓰기. method(`ApplyDispatch`, `InjectFault`, `Repair`)는 상태를 바꾸면 결과를 돌려주기 전에 저장한다. 그래서 바깥이 본 것은 언제나 file에 이미 있다. 저장과 쓰기 사이에 죽으면 바깥이 못 본 tick 하나가 복원되는데, 그 tick의 event는 unit buffer에 있어 gateway가 가져가고 telemetry 1건만 빈다.
-  2. **저장 내용**: `boot_id`, 설비별 상태(차·진행률·열화·counter·`seq`·난수 상태), buffer의 차, free-run 순번, 이 기동의 dispatch 목록과 투입 기억, `UnitSeq`와 unit buffer. 형식 version·설비 구성·`SIM_SPEED`도 넣어 읽을 때 비교한다. 형식은 JSON 1개.
+  2. **저장 내용**: `boot_id`, 설비별 상태(차·진행률·그 차에 들인 작업 시간·열화·counter·`seq`·난수 상태. 작업 시간은 cycle time 계산에 쓰이고 열화가 도중에 바뀌면 진행률로 역산할 수 없다, Codex review PR #58), buffer의 차, free-run 순번, 이 기동의 dispatch 목록과 투입 기억, `UnitSeq`와 unit buffer. 형식 version·설비 구성·`SIM_SPEED`도 넣어 읽을 때 비교한다. 형식은 JSON 1개.
   3. **깨지지 않게 쓰기**: 임시 file에 쓰고 `fsync` → `os.replace`, Linux에서는 folder도 `fsync`.
   4. **저장 실패**: 상태 file을 지워 다음 재시작을 cold start로 만든다(MES가 재공을 맞춘다). 생산은 계속하고 다음 tick에 다시 저장한다. 지우기도 실패하면 error log만 남기고 계속한다.
   5. **읽기 실패·불일치**: 깨진 file, 형식 version·설비 구성·`SIM_SPEED`가 다르면 cold start하고 file을 `.broken`으로 남긴다.
@@ -458,5 +458,5 @@ AI가 대화를 바탕으로 쓰고 사람이 검토한다. 결정은 사람이 
   - `SIM_SPEED`를 바꾸면 재공이 사라진다 (cold start).
   - 투입 기억을 1000개로 묶었으므로 `MES_SEQUENCE_WINDOW`를 수백 대로 올리면 함께 올려야 한다.
 - 확인 방법 (구현 PR)
-  - 단위 test: 저장 → 복원한 line과 원래 line에 같은 tick을 주면 같은 telemetry·event가 나온다 (난수 상태 포함, 설비 고장 중·차를 든 채 `BLOCKED`·buffer가 찬 상태 포함). 깨진 JSON·필수 값 없음·형식 version·설비 구성·`SIM_SPEED` 불일치 → cold start와 `.broken`. 저장 실패 → file 삭제. tick에서 OPC UA 쓰기보다 저장이 먼저. 투입 기억 1000개 경계(1000번째는 기억, 1001번째에서 가장 오래된 것이 빠짐). unit buffer가 가득 찬 상태 복원.
+  - 단위 test: 저장 → 복원한 line과 원래 line에 같은 tick을 주면 같은 telemetry·event가 나온다 (난수 상태 포함, 설비 고장 중·차를 든 채 `BLOCKED`·buffer가 찬 상태 포함). 열화가 진행되는 설비가 차를 작업하던 중에 저장 → 복원한 뒤 그 차가 끝날 때의 `cycle_time_s`가 원래 line과 같다. 깨진 JSON·필수 값 없음·형식 version·설비 구성·`SIM_SPEED` 불일치 → cold start와 `.broken`. 저장 실패 → file 삭제. tick에서 OPC UA 쓰기보다 저장이 먼저. 투입 기억 1000개 경계(1000번째는 기억, 1001번째에서 가장 오래된 것이 빠짐). unit buffer가 가득 찬 상태 복원.
   - Docker (`msdf-prtest`): (1) 10대 하달 → 생산 중 `docker compose restart simulator` → `boot_id` 그대로, 모든 차 `relaunch_count = 0`, 작업지시별 GOOD+NG = 10, ingest와 MES 실적 일치, gateway·ingest log에 seq 재시작·누락 경고 없음. (2) 생산 중 `docker compose kill simulator`(SIGKILL) 뒤 `start` → (1)과 같은 결과. (3) ASSY-02 고장으로 `DOWN` 중 재시작 → 켜진 뒤에도 `DOWN`, `downtime` 열린 1행 유지 → `repair` → 닫힌 1행, `end_estimated = false`. (4) 지우기 명령으로 cold start → 새 `boot_id`, 재공 `relaunch_count = 1`, GOOD+NG = 10. (5) 상태 file을 깨뜨리고 재시작 → cold start, `.broken` 남음. (6) tick 저장 시간 평균·최대.

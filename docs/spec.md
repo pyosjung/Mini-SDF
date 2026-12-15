@@ -58,7 +58,7 @@ simulator도 평소 재시작은 멈추기 직전 상태에서 이어 가는 **w
 
 - **저장하는 것** (JSON file 1개, 경로 `SIM_STATE_FILE`)
   - file 형식 version, `boot_id`, 설비 구성(설비 code 순서와 buffer 용량), `SIM_SPEED`
-  - 설비별: 상태와 대기 이유, 열화 정도와 고장 진행 여부, 온도, `good_total`·`ng_total`, 마지막 cycle time, telemetry `seq`, 작업 중인 차와 진행률, 작업을 끝냈는지와 불량 판정, 난수 생성기 상태
+  - 설비별: 상태와 대기 이유, 열화 정도와 고장 진행 여부, 온도, `good_total`·`ng_total`, 마지막 cycle time, telemetry `seq`, 작업 중인 차와 진행률, 그 차에 지금까지 들인 작업 시간(열화로 cycle이 늘어난 시간 포함. 차를 끝낼 때 cycle time을 이 값으로 계산하므로 진행률만으로는 되살릴 수 없다, Codex review PR #58), 작업을 끝냈는지와 불량 판정, 난수 생성기 상태
     (난수 상태까지 저장하는 이유: 복원한 line이 꺼지지 않은 line과 똑같이 움직이는지를 단위 test로 확인할 수 있고, 재시작마다 같은 불량 순서가 되풀이되지 않는다)
   - buffer별 차 목록(순서 그대로), free-run 투입 순번 `n`
   - 투입 순서: 마지막으로 받은 이 기동의 dispatch 목록, 최근 투입한 `unit_id` (아래 "투입 기억")
