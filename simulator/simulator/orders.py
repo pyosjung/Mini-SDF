@@ -6,6 +6,10 @@ launched yet in this boot, and only from a list made for this boot (boot handsha
 
 from dataclasses import dataclass
 
+# unit_ids remembered as launched in this boot (docs/spec.md §1 "투입 기억"). MES has not reflected
+# at most about one dispatch list (MES_SEQUENCE_WINDOW, 20) of launches, so 1000 is plenty.
+LAUNCH_MEMORY = 1000
+
 
 @dataclass(frozen=True)
 class PlannedUnit:
@@ -70,7 +74,7 @@ class OrderQueue:
     - The latest dispatch replaces the list (units missing from it are cancelled).
     - A list made for another boot (old retained message, or the one the gateway remembered) is
       not used: nothing is launched from it until MES sends one with this boot's id.
-    - unit_ids launched in this boot are remembered, so an old list sent again (redelivery, MQTT
+    - the last LAUNCH_MEMORY unit_ids launched in this boot are remembered, so an old list sent again (redelivery, MQTT
       reconnect, MES not caught up yet) never launches the same unit twice.
     - Free-run units (SIM_FREE_RUN) go when there is nothing to launch, whatever the boot.
     """
@@ -79,7 +83,27 @@ class OrderQueue:
         self.free_run = free_run
         self.boot_id = boot_id
         self._units: list[PlannedUnit] = []
-        self._launched: set[str] = set()
+        self._launched: dict[str, None] = {}  # insertion order = launch order, oldest first
+
+    @classmethod
+    def restore(
+        cls, free_run: bool, boot_id: str, units: list[PlannedUnit], launched: list[str]
+    ) -> "OrderQueue":
+        """Queue as saved for a warm restart (state.py). `launched` oldest first."""
+        q = cls(free_run, boot_id)
+        q._units = list(units)
+        for unit_id in launched:
+            q._remember(unit_id)
+        return q
+
+    @property
+    def units(self) -> list[PlannedUnit]:
+        """The list in use (empty until MES sends one for this boot)."""
+        return list(self._units)
+
+    def launched_ids(self) -> list[str]:
+        """Remembered launches, oldest first."""
+        return list(self._launched)
 
     def apply(self, dispatch: Dispatch) -> bool:
         """Take the latest dispatch. Returns False if it was made for another boot (not used)."""
@@ -93,7 +117,7 @@ class OrderQueue:
         """Take one unit to launch, or None (NO_ORDER)."""
         for u in self._units:
             if u.unit_id not in self._launched:
-                self._launched.add(u.unit_id)
+                self._remember(u.unit_id)
                 return Release(u.unit_id, u.work_order_id, u.vehicle_model)
         return FREE_RUN if self.free_run else None
 
@@ -103,3 +127,8 @@ class OrderQueue:
 
     def launched(self, unit_id: str) -> bool:
         return unit_id in self._launched
+
+    def _remember(self, unit_id: str) -> None:
+        self._launched[unit_id] = None
+        if len(self._launched) > LAUNCH_MEMORY:
+            del self._launched[next(iter(self._launched))]

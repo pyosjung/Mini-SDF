@@ -1,7 +1,7 @@
 """Launch sequence and dispatch rules (docs/spec.md §2 dispatch payload, D-21)."""
 
 import pytest
-from simulator.orders import FREE_RUN, Dispatch, OrderQueue, PlannedUnit, Release, parse_dispatch
+from simulator.orders import FREE_RUN, LAUNCH_MEMORY, Dispatch, OrderQueue, PlannedUnit, Release, parse_dispatch
 
 BOOT = "20261210090000"
 OLD_BOOT = "20261210080000"
@@ -168,3 +168,24 @@ def test_parse_rejects_invalid_dispatch(data):
 
 def test_one_bad_unit_rejects_whole_message():
     assert parse_dispatch(raw([u(1), {"unit_id": "U2"}])) is None
+
+
+# ----- launch memory (docs/spec.md §1 "투입 기억") -----
+
+
+def test_launch_memory_keeps_the_last_1000():
+    q = queue()
+    q.apply(Dispatch(BOOT, [pu(n) for n in range(1, LAUNCH_MEMORY + 2)]))
+    take(q, LAUNCH_MEMORY)
+    assert q.launched(pu(1).unit_id)  # the 1000th launch: still all remembered
+    assert len(q.launched_ids()) == LAUNCH_MEMORY
+    assert q.next_release() == rel(LAUNCH_MEMORY + 1)  # the 1001st pushes out the oldest
+    assert not q.launched(pu(1).unit_id) and q.launched(pu(2).unit_id)
+    assert len(q.launched_ids()) == LAUNCH_MEMORY
+
+
+def test_restore_keeps_list_and_launch_order():
+    q = OrderQueue.restore(False, BOOT, [pu(1), pu(2), pu(3)], [pu(1).unit_id])
+    assert q.units == [pu(1), pu(2), pu(3)] and q.waiting() == 2
+    assert take(q, 3) == [rel(2), rel(3), None]
+    assert q.launched_ids() == [pu(1).unit_id, pu(2).unit_id, pu(3).unit_id]

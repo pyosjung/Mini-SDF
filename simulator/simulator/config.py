@@ -60,3 +60,6 @@ class Settings:
     seed: int = int(os.getenv("SIM_SEED", "42"))
     # Nothing to launch: true → keep launching units with work_order_id null, false → NO_ORDER.
     free_run: bool = env_flag("SIM_FREE_RUN", True)
+    # Line state file for warm restart (docs/spec.md §1 "simulator 재시작과 상태 보존").
+    # Empty: nothing is saved and every start is a cold start.
+    state_file: str = os.getenv("SIM_STATE_FILE", "")

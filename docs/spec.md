@@ -70,6 +70,8 @@ simulator도 평소 재시작은 멈추기 직전 상태에서 이어 가는 **w
     (2) `UnitSeq`가 gateway의 `acked`보다 작아져, gateway가 그 순번을 넘는 event만 가져가므로 새 event를 건너뛴다.
     (3) 설비 `seq`가 되돌아가, gateway가 직전에 발행한 `seq`를 넘을 때까지 telemetry를 발행하지 않는다.
   - 저장한 뒤 OPC UA에 쓰기 전에 죽으면, 복원한 상태에 바깥이 아직 보지 못한 tick이 하나 들어 있다. 그 tick의 launch·unit event는 unit buffer에 있으므로 gateway가 가져간다 (잃지 않는다). 그 tick의 telemetry 1건만 나가지 않는다 (설비마다 `seq` 1개가 비어 ingest가 누락 경고를 남긴다).
+  - 바깥이 아직 읽지 못한 마지막 tick: OPC UA 변수는 마지막 값만 들고 있고 gateway는 구독으로 200 ms마다 가져간다. 그래서 gateway가 읽기 전에 simulator가 끝나면 그 tick의 telemetry는 나가지 못한다. 예전(항상 cold start)에는 `seq`가 1로 돌아가 보이지 않았지만, warm 재시작은 `seq`를 이어 가므로 ingest가 누락 경고를 남긴다 (구현 PR의 Docker 확인에서 발견).
+    정상 종료(`docker compose restart`·`stop`, SIGTERM)는 마지막 tick을 쓴 뒤 1초 기다렸다가 OPC UA server를 닫아 gateway가 읽게 한다. 그동안 tick은 돌지 않으므로 file이 마지막 상태 그대로다. 갑자기 죽은 경우(SIGKILL·crash)는 막을 수 없어 설비마다 `seq` 1~2개가 빌 수 있다 (launch·unit event는 unit buffer에 있어 잃지 않는다).
   - 저장은 asyncio loop 안에서 `await` 없이 한다. 그래서 tick 계산·저장·OPC UA 쓰기 사이에 method 호출이 끼어들지 않는다 (§2 "한 tick의 값은 한꺼번에 바뀐다"와 같은 이유).
 - **깨지지 않게 쓰기**: 임시 file(`<경로>.tmp`)에 쓰고 `fsync`한 뒤 이름을 바꾼다(`os.replace`, 같은 folder 안이라 한 번에 바뀐다). Linux에서는 folder도 `fsync`해 이름 바꾸기까지 disk에 남긴다. 쓰는 도중에 죽어도 file은 직전 상태 그대로다.
 - **꺼져 있던 시간**: line은 꺼져 있는 동안 멈춰 있던 것으로 본다 (전원이 꺼진 line과 같다). 다시 켜진 뒤 첫 tick은 평소 tick 길이만큼만 진행한다.
@@ -310,7 +312,7 @@ Objects
 
 | 상황 | gateway 동작 | data |
 |---|---|---|
-| simulator warm 재시작 (평소) | session 끊김 → `simulator` offline → 재연결 → `BootId`가 같으므로 설비별 `seq` 기준·`acked`·직전 status를 그대로 둔다 → 기억한 dispatch를 다시 넘기고 `simulator` online(같은 `boot_id`) → MES는 dispatch만 다시 발행 | 재공은 line에 남아 끝까지 간다. 꺼진 동안 telemetry는 없지만 `seq`가 이어지므로 누락 경고는 없다. unit·launch는 되살린 unit buffer에서 이어서 가져온다 (§1 "simulator 재시작과 상태 보존") |
+| simulator warm 재시작 (평소) | session 끊김 → `simulator` offline → 재연결 → `BootId`가 같으므로 설비별 `seq` 기준·`acked`·직전 status를 그대로 둔다 → 기억한 dispatch를 다시 넘기고 `simulator` online(같은 `boot_id`) → MES는 dispatch만 다시 발행 | 재공은 line에 남아 끝까지 간다. 꺼진 동안 telemetry는 없지만 `seq`가 이어지므로 누락 경고는 없다 (갑자기 죽은 경우만 gateway가 읽지 못한 마지막 tick의 `seq`가 빌 수 있다, §1). unit·launch는 되살린 unit buffer에서 이어서 가져온다 (§1 "simulator 재시작과 상태 보존") |
 | simulator cold start (상태 file 없음) | session 끊김 → `simulator` offline → 재연결 → 새 `BootId`이므로 설비별 `seq` 기준·`acked`·직전 status를 지운다 → 기억한 dispatch를 넘기고 `simulator` online(`boot_id`) → MES가 재공을 되돌리고 dispatch를 다시 발행 | 재공·보내지 못한 unit·launch는 사라진다. `seq`는 1부터 (ingest가 재시작으로 인식) |
 | gateway 재시작 | simulator는 계속 생산한다 | 꺼진 동안 telemetry는 빈다 (ingest seq 누락 경고). status는 다시 켜질 때 모두 다시 발행(retain). unit은 buffer 안이면 `FetchUnits(0)`으로 되찾는다 (중복은 ingest가 무시). dispatch는 retained로 다시 받아 넘긴다 |
 | OPC UA 연결만 끊김 | `simulator` offline → 재연결. `BootId`가 같으면 기준을 유지한다 | telemetry 빈 구간, unit은 되찾는다 |
@@ -388,7 +390,7 @@ module별 진행 상황의 원본은 이 표다 (README·roadmap에는 적지 �
 
 | module | folder | 상태 |
 |---|---|---|
-| line simulator | `simulator/` | 1주차 완료, UNS topic·line 흐름(buffer·대기 이유·`unit` event)·작업지시 하달(dispatch·기동 대기·CLI) 구현. OPC UA server로 전환(주소 공간·method·unit buffer, MQTT 직접 연결 제거). 차 1대 단위 투입(D-21): MES `unit_id` 목록 dispatch, 기동 handshake(`boot_id`), 이번 기동 투입 기억, launch event(`kind`). 기동 대기·CLI 하달 제거. 설계만: warm 재시작(tick마다 상태 file 저장·복원, cold start는 file이 없을 때, 투입 기억 1000개, D-26·D-30) |
+| line simulator | `simulator/` | 1주차 완료, UNS topic·line 흐름(buffer·대기 이유·`unit` event)·작업지시 하달(dispatch·기동 대기·CLI) 구현. OPC UA server로 전환(주소 공간·method·unit buffer, MQTT 직접 연결 제거). 차 1대 단위 투입(D-21): MES `unit_id` 목록 dispatch, 기동 handshake(`boot_id`), 이번 기동 투입 기억, launch event(`kind`). 기동 대기·CLI 하달 제거. warm 재시작(D-26·D-30): tick마다 OPC UA 쓰기 전 상태 file 저장·복원, 읽기 실패 때 cold start와 `.broken`, 저장 실패 때 file 삭제, 투입 기억 1000개, 지우기 명령, 종료 전 1초 대기, compose volume `simulator-state` |
 | OPC UA gateway | `gateway/` | 구현 (§2 "OPC UA 연결과 gateway", D-20): telemetry·status(`work_order_id` 포함)·unit·launch(최소 한 번, `kind`로 topic 선택)·cmd·dispatch(`units` 형식) 전달, connection 2종(`simulator` online에 `boot_id`), 1초 재연결, `BootId`로 재시작 인식 |
 | 수집·Rule engine | `ingest/` | 1주차 완료, spool·seq 누락 감지·LWT, UNS 구독·설비별 alarm topic·`idle_reason`·`work_order_id` 저장·`unit` → `production_unit` 저장 구현 |
 | MES API | `mes-api/` | 2주차. 설계(§6, D-21·D-23·D-25). 구현: §4 MES table·seed, Spring Boot 뼈대(DB 연결·`/actuator/health`), compose·CI(`./gradlew test`), 차·작업지시·비가동 상태 계산(`domain` package: 하달·취소·launch·unit·simulator online, dispatch 목록, 비가동 열기·닫기). MQTT 처리(Paho persistent session·수동 ack, 처리 실패 시 다시 받기, 오래된 `DOWN` 거르기), dispatch 발행 thread, 생성·하달·취소 API(D-28). DB 접근을 JPA entity(상태 전이 method, dirty checking)와 `JdbcClient`(다른 module table 읽기)로 나눔(D-29). 남은 것: 조회 REST API, OpenAPI 계약 file |
