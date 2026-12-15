@@ -51,11 +51,12 @@
 - **작업 중**: 결정이 필요하면 AI가 묻는다. 이해 안 되는 설명은 바로 되묻는다. (되물어서 AI 오류를 잡은 사례가 `docs/ai-log.md`에 있다)
 - **끝**: "session 정리해 줘"라고 하면 session 요약·token 기록을 남긴다.
 
-## 지금 내가 할 일 (2026-12-14 기준)
-- [ ] PR #57(mes-api MQTT 처리·API, JPA): Claude가 "merge하셔도 됩니다"라고 하면 "Create a merge commit"으로 merge. merge 뒤에는 compose에서 작업지시를 하달해야 차가 투입된다(`POST /api/plans` → `POST /api/work-orders` → `/release`, 예시는 `mes-api/README.md` "사용 예"). 전처럼 MES 없이 data를 만들려면 `.env`에 `SIM_FREE_RUN=true`를 넣는다
+## 지금 내가 할 일 (2026-12-15 기준)
 - [ ] GitHub에서 원격 branch `feat/mes-api-mqtt` 지우기 (JPA로 바꾸기 전 version, PR 없음, 쓰지 않음)
 - [ ] mes-api DB 접근 규칙 읽어 보기: `mes-api/README.md`의 DB 절. 어떤 table을 JPA로, 어떤 조회를 SQL로 하는지와 섞을 때 주의할 점을 설명할 수 있으면 된다
-- [ ] session 정리 PR(2026-12-14): Claude가 "merge하셔도 됩니다"라고 하면 merge. merge된 PR page의 **Revert button은 누르지 않는다** (PR #37)
+- [ ] 작업지시를 하달해야 차가 투입된다 (PR #57부터 compose `SIM_FREE_RUN=false`): `POST /api/plans` → `POST /api/work-orders` → `/release`, 예시는 `mes-api/README.md` "사용 예". MES 없이 data를 만들려면 `.env`에 `SIM_FREE_RUN=true`
+- [ ] simulator warm 재시작 설계 읽어 보기: `docs/spec.md` §1 "simulator 재시작과 상태 보존". 왜 tick마다 OPC UA에 쓰기 **전에** 저장해야 하는지(오래된 상태로 복원하면 MES의 차가 끝나지 않음)와, warm 재시작에서 기동 ID가 그대로인 이유를 설명할 수 있으면 된다. 다음 구현이 이대로 만들어진다
+- [ ] session 정리 PR(2026-12-14·15, #54): Claude가 "merge하셔도 됩니다"라고 하면 merge. merge된 PR page의 **Revert button은 누르지 않는다** (PR #37)
 - [ ] PR #50(MES table) merge 뒤 local DB 초기화를 아직 안 했다면: `docker compose down -v` → `docker compose up --build`. 그 뒤 browser에서 `http://localhost:8080/actuator/health`가 `"status":"UP"`인지 본다. 지금까지 쌓인 telemetry·실적 data는 지워진다
 - [ ] mes-api Spring Boot version 정하기 (급하지 않음): spec이 "Spring Boot 3"이라 3.x 마지막 version(3.5.16)을 썼다. 최신은 4.x다. 그대로 둘지, 4.x로 올리고 spec을 고칠지
 - 참고: Codex의 GitHub PR review(`@codex review`)는 ChatGPT Plus 이상에서만 된다. 구독이 끊기면 Claude PR을 merge할 기준(다른 AI의 review)을 채울 수 없다
