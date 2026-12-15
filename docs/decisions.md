@@ -340,7 +340,7 @@ AI가 대화를 바탕으로 쓰고 사람이 검토한다. 결정은 사람이 
   - simulator가 재시작할 때 mes-api가 멈춰 있으면, mes-api가 돌아올 때까지 line이 투입하지 않는다.
 - 확인 방법 (구현 PR): 순수 class 단위 test(상태 표의 각 행, 중복·순서 바뀐 event, 재시작 되돌리기), Docker: 작업지시 10대 하달 → 생산 중 simulator 재시작 → `vehicle_unit` GOOD+NG = 10, 같은 `unit_id`의 unit event 1건, `reconcile` 일치. mes-api 재시작 중 생산이 이어져도 실적 일치. ASSY-02 고장·수리 → `downtime` 1행.
 
-### D-26 simulator warm 재시작: 평소 재시작은 상태를 보존한다 (2026-12-10) — 확정 (세부는 설계 PR)
+### D-26 simulator warm 재시작: 평소 재시작은 상태를 보존한다 (2026-12-10) — 확정 (세부는 D-30)
 - 상황: 지금 simulator는 재시작하면 line 위 차(재공)·투입 기록이 memory와 함께 사라진다 (항상 cold start). 실제 PLC는 보존 memory(retentive memory)로 재시작 뒤에도 차 추적·counter를 유지하고, 차도 물리적으로 line에 남는다.
 - 결정 (사람): 두 경우를 모두 simulation한다.
   - warm 재시작(평소): line 상태를 file에 저장했다가 복원해 이어서 생산한다. `boot_id`는 그대로라 gateway·MES는 바꾸지 않는다 (D-20 "OPC UA 연결만 끊김, BootId 같으면 이어서" 규칙과 D-25가 그대로 맞는다).
@@ -424,3 +424,40 @@ AI가 대화를 바탕으로 쓰고 사람이 검토한다. 결정은 사람이 
   - 같은 module에 DB 접근 방식이 두 가지라, 읽는 사람이 둘 다 알아야 한다. 위 1·3번 기준을 `mes-api/README.md`에 적는다.
 - 확인 방법: 구현 PR에서 (1) entity method와 online 계산의 단위 test (기존 test의 경우를 모두 옮김), (2) `ddl-auto: validate`로 기동하는 DB test, (3) DB 기본값과 entity 초기값이 같은지 test, (4) PR #55 때와 같은 Docker 확인 (simulator 재시작, mes-api·DB 중지 뒤 실적 일치, 고장 1구간).
 
+### D-30 simulator warm 재시작의 세부: 저장 시점·저장 내용·실패 처리 (2026-12-15) — 저장 시점은 확정(사람), 나머지는 제안 (설계 PR merge로 확정)
+- 상황: D-26이 warm 재시작의 세부를 설계 PR로 미뤘다. simulator code를 읽어 보니 **언제 저장하느냐**가 결과를 좌우한다. 바깥(gateway를 거쳐 MES·ingest)이 이미 본 것보다 오래된 상태로 복원하면 세 가지가 깨진다.
+  (1) 저장 뒤에 투입한 차가 복원한 line에는 없는데, MES는 그 차를 `LAUNCHED`로 두고 `boot_id`가 같아 되돌리지 않으므로 그 차가 영원히 끝나지 않는다.
+  (2) `UnitSeq`가 gateway의 `acked`보다 작아져 gateway가 새 launch·unit event를 건너뛴다.
+  (3) 설비 `seq`가 되돌아가 gateway가 한동안 telemetry를 발행하지 않는다.
+  mes-api와 gateway는 `boot_id`가 같으면 연결만 끊겼던 것으로 보고 이어 가므로(mes-api는 dispatch만 다시 발행하고 비가동을 닫지 않는다, gateway는 `seq`·`acked`·status 기준을 유지한다) 고칠 곳은 simulator뿐이다.
+- 결정 (사람, 2026-12-15): **tick마다 저장한다.** 정상 종료 때만 저장하는 방식(아래 대안)과 비교해 골랐다. 갑자기 죽어도 warm 재시작이 되는 것이 실제 PLC 보존 memory와 같기 때문이다.
+- 제안 (AI, spec §1 "simulator 재시작과 상태 보존")
+  1. **저장 순서**: tick 계산 → 상태 file 저장 → OPC UA 변수 쓰기. method(`ApplyDispatch`, `InjectFault`, `Repair`)는 상태를 바꾸면 결과를 돌려주기 전에 저장한다. 그래서 바깥이 본 것은 언제나 file에 이미 있다. 저장과 쓰기 사이에 죽으면 바깥이 못 본 tick 하나가 복원되는데, 그 tick의 event는 unit buffer에 있어 gateway가 가져가고 telemetry 1건만 빈다.
+  2. **저장 내용**: `boot_id`, 설비별 상태(차·진행률·그 차에 들인 작업 시간·열화·counter·`seq`·난수 상태. 작업 시간은 cycle time 계산에 쓰이고 열화가 도중에 바뀌면 진행률로 역산할 수 없다, Codex review PR #58), buffer의 차, free-run 순번, 이 기동의 dispatch 목록과 투입 기억, `UnitSeq`와 unit buffer. 형식 version·설비 구성·`SIM_SPEED`도 넣어 읽을 때 비교한다. 형식은 JSON 1개.
+  3. **깨지지 않게 쓰기**: 임시 file에 쓰고 `fsync` → `os.replace`, Linux에서는 folder도 `fsync`.
+  4. **저장 실패**: 상태 file을 지워 다음 재시작을 cold start로 만든다(MES가 재공을 맞춘다). 생산은 계속하고 다음 tick에 다시 저장한다. 지우기도 실패하면 error log만 남기고 계속한다.
+  5. **읽기 실패·불일치**: 깨진 file, 형식 version·설비 구성·`SIM_SPEED`가 다르면 cold start하고 file을 `.broken`으로 남긴다.
+  6. **꺼져 있던 시간**: line은 멈춰 있던 것으로 본다. 켜진 뒤 첫 tick은 평소 길이만 진행한다. 고장 중이던 설비는 계속 `DOWN`이고 MES 비가동도 이어진다.
+  7. **투입 기억을 최근 1000개로 묶는다**: 지금은 기동 동안 모두 기억해 커지기만 한다. warm 재시작으로 기동이 길어지면 저장 file이 계속 커진다. MES가 반영하지 않은 투입은 dispatch 목록 길이(`MES_SEQUENCE_WINDOW`, 기본 20) 정도를 넘지 않으므로 1000이면 충분하다.
+  8. **cold start 방법과 설정**: 상태 file이 없으면 cold start. 일부러 할 때는 simulator를 멈추고 `python -m simulator.state discard`로 지운 뒤 켠다. `SIM_STATE_FILE` 기본값은 빈 값(저장 안 함), compose는 named volume `simulator-state`에 둔다. `docker compose down -v`는 DB와 함께 상태 file도 지우므로 둘이 어긋나지 않는다.
+- 이유
+  - 1번 순서가 위 세 문제를 원리상 없앤다. 주기 저장이나 종료 때 저장은 "바깥이 본 것 ≤ file"을 지킬 수 없거나(주기), 갑자기 죽을 때 warm 재시작을 포기한다(종료 때).
+  - 4번: 오래된 file로 warm 재시작하면 위 세 문제가 생기지만, cold start는 이미 구현된 MES 재동기화(D-25)로 맞는다. 모르는 상태보다 빈 상태가 안전하다.
+  - 5번의 `SIM_SPEED` 비교: 배속이 바뀌면 새 기동이 되어 OEE를 기동 단위로 나눠 계산할 수 있다 (spec §6 OEE).
+  - 6번: 전원이 꺼진 실제 line도 멈춰 있다. 꺼진 시간만큼 한꺼번에 진행하면 그동안 나왔어야 할 event가 켜지는 순간 몰려 나온다.
+  - 8번: DB만 지우고 상태 file이 남으면, 새 MES가 `U000000001`부터 다시 번호를 매기는데 simulator는 그 ID를 이미 투입한 것으로 기억해 투입하지 않는다. 같은 compose project의 volume이라 `down -v`가 둘을 함께 지운다.
+- 검토한 대안
+  - 정상 종료(SIGTERM) 때만 저장하고 시작할 때 읽은 뒤 지우기 (사람이 고르지 않음): 구현이 가장 작고, 갑자기 죽으면 file이 없어 cold start가 되므로 틀린 상태로 복원할 일이 없다. 갑자기 죽은 경우는 현업 PLC와 다르게 재공이 사라진다.
+  - N초마다 저장: 저장 사이에 바깥으로 나간 투입·실적이 있으면 위 세 문제가 그대로 생긴다.
+  - 변경 기록(journal)과 가끔 전체 저장: 쓰는 양이 작지만 복원 logic이 커진다. 상태가 약 0.3 MB라 필요 없다.
+  - 저장 형식 pickle: Python version·class 이름이 바뀌면 읽지 못하고, 사람이 file을 열어 볼 수 없다. SQLite: 한 덩어리 상태를 통째로 바꾸는 데는 과하다.
+  - 저장 실패 때 process 종료: 다시 뜰 때 오래된 file로 warm 재시작해 위 문제가 생긴다.
+  - cold start를 환경변수(`SIM_START=cold`)로: container 설정에 남아 그 뒤의 모든 재시작이 cold start가 된다. MQTT `cmd`로 cold 재시작: gateway·cmd payload까지 바뀌어 여러 module 작업이 된다.
+- 감수한 점
+  - tick(실제 1초)마다 약 0.3 MB를 쓰고 `fsync`한다. 구현 PR에서 저장 시간을 재서 적는다 (기준: 평균 50 ms 이하).
+  - 저장도 지우기도 실패하는 상태에서 재시작하면 오래된 상태로 복원될 수 있다.
+  - `SIM_SPEED`를 바꾸면 재공이 사라진다 (cold start).
+  - 투입 기억을 1000개로 묶었으므로 `MES_SEQUENCE_WINDOW`를 수백 대로 올리면 함께 올려야 한다.
+- 확인 방법 (구현 PR)
+  - 단위 test: 저장 → 복원한 line과 원래 line에 같은 tick을 주면 같은 telemetry·event가 나온다 (난수 상태 포함, 설비 고장 중·차를 든 채 `BLOCKED`·buffer가 찬 상태 포함). 열화가 진행되는 설비가 차를 작업하던 중에 저장 → 복원한 뒤 그 차가 끝날 때의 `cycle_time_s`가 원래 line과 같다. 깨진 JSON·필수 값 없음·형식 version·설비 구성·`SIM_SPEED` 불일치 → cold start와 `.broken`. 저장 실패 → file 삭제. tick에서 OPC UA 쓰기보다 저장이 먼저. 투입 기억 1000개 경계(1000번째는 기억, 1001번째에서 가장 오래된 것이 빠짐). unit buffer가 가득 찬 상태 복원.
+  - Docker (`msdf-prtest`): (1) 10대 하달 → 생산 중 `docker compose restart simulator` → `boot_id` 그대로, 모든 차 `relaunch_count = 0`, 작업지시별 GOOD+NG = 10, ingest와 MES 실적 일치, gateway·ingest log에 seq 재시작·누락 경고 없음. (2) 생산 중 `docker compose kill simulator`(SIGKILL) 뒤 `start` → (1)과 같은 결과. (3) ASSY-02 고장으로 `DOWN` 중 재시작 → 켜진 뒤에도 `DOWN`, `downtime` 열린 1행 유지 → `repair` → 닫힌 1행, `end_estimated = false`. (4) 지우기 명령으로 cold start → 새 `boot_id`, 재공 `relaunch_count = 1`, GOOD+NG = 10. (5) 상태 file을 깨뜨리고 재시작 → cold start, `.broken` 남음. (6) tick 저장 시간 평균·최대.

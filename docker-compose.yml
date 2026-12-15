@@ -32,8 +32,8 @@ services:
       # 운영자 CLI(python -m simulator.control)가 쓰는 브로커. 시뮬레이터 자신은 MQTT에 붙지 않는다.
       MQTT_HOST: mqtt
       SIM_SPEED: ${SIM_SPEED:-10}
-      # 작업지시가 없을 때 작업지시 없는 차를 계속 투입 (MES 연동 후 false, docs/spec.md §1)
-      SIM_FREE_RUN: ${SIM_FREE_RUN:-true}
+      # false: mes-api가 하달한 투입 순서(dispatch)대로만 투입한다. true면 작업지시가 없을 때 작업지시 없는 차를 투입 (docs/spec.md §1, §2 dispatch)
+      SIM_FREE_RUN: ${SIM_FREE_RUN:-false}
 
   gateway:
     build: ./gateway
@@ -61,14 +61,18 @@ services:
 
   mes-api:
     build: ./mes-api
-    # REST API (docs/spec.md §6). 이 PR에서는 DB 연결과 health만 있다. MQTT 연결은 다음 PR.
+    # REST API와 MQTT 처리 (docs/spec.md §6): launch·unit·status를 받아 DB에 반영하고 투입 순서(dispatch)를 발행한다
     ports:
       - "127.0.0.1:8080:8080"
     environment:
       MES_DB_URL: jdbc:postgresql://db:5432/${POSTGRES_DB:-sdf}
       POSTGRES_USER: ${POSTGRES_USER:-sdf}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      MQTT_HOST: mqtt
+      MES_SEQUENCE_WINDOW: ${MES_SEQUENCE_WINDOW:-20}
     depends_on:
+      mqtt:
+        condition: service_started
       db:
         condition: service_healthy
 
