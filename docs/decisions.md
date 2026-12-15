@@ -463,7 +463,7 @@ AI가 대화를 바탕으로 쓰고 사람이 검토한다. 결정은 사람이 
   - 단위 test: 저장 → 복원한 line과 원래 line에 같은 tick을 주면 같은 telemetry·event가 나온다 (난수 상태 포함, 설비 고장 중·차를 든 채 `BLOCKED`·buffer가 찬 상태 포함). 열화가 진행되는 설비가 차를 작업하던 중에 저장 → 복원한 뒤 그 차가 끝날 때의 `cycle_time_s`가 원래 line과 같다. 깨진 JSON·필수 값 없음·형식 version·설비 구성·`SIM_SPEED` 불일치 → cold start와 `.broken`. 저장 실패 → file 삭제. tick에서 OPC UA 쓰기보다 저장이 먼저. 투입 기억 1000개 경계(1000번째는 기억, 1001번째에서 가장 오래된 것이 빠짐). unit buffer가 가득 찬 상태 복원.
   - Docker (`msdf-prtest`): (1) 10대 하달 → 생산 중 `docker compose restart simulator` → `boot_id` 그대로, 모든 차 `relaunch_count = 0`, 작업지시별 GOOD+NG = 10, ingest와 MES 실적 일치, gateway·ingest log에 seq 재시작·누락 경고 없음. (2) 생산 중 `docker compose kill simulator`(SIGKILL) 뒤 `start` → (1)과 같은 결과. (3) ASSY-02 고장으로 `DOWN` 중 재시작 → 켜진 뒤에도 `DOWN`, `downtime` 열린 1행 유지 → `repair` → 닫힌 1행, `end_estimated = false`. (4) 지우기 명령으로 cold start → 새 `boot_id`, 재공 `relaunch_count = 1`, GOOD+NG = 10. (5) 상태 file을 깨뜨리고 재시작 → cold start, `.broken` 남음. (6) tick 저장 시간 평균·최대.
 
-### D-31 수직 slice: `GET /api/equipment` 형식과 dashboard "line 현황" 화면의 구성·갱신 방식 (2026-12-16) — 제안 (설계 PR merge로 확정)
+### D-31 수직 slice: `GET /api/equipment` 형식과 dashboard "line 현황" 화면의 구성·갱신 방식 (2026-12-16) — 확정 (설계 PR #61 merge로)
 - 상황: roadmap 2주차의 수직 slice(mes-api 조회 endpoint 1개 + dashboard 화면 1개)를 시작하려 했다. 기술 stack은 React + TypeScript로 정해져 있지만(roadmap), 다음이 정해지지 않았다.
   `GET /api/equipment`의 응답 field, "현재 상태"가 낡았는지 누가 어떻게 판단하는지, 화면이 mes-api를 어떻게 부르는지(다른 origin이면 CORS가 필요), 얼마나 자주 갱신하는지, 실패했을 때 화면이 어떻게 보이는지, Docker로 어떻게 띄우는지.
 - 제안 (AI, spec §6 "설비 현재 상태", §7)

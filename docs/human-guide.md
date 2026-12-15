@@ -52,13 +52,17 @@
 - **끝**: "session 정리해 줘"라고 하면 session 요약·token 기록을 남긴다.
 
 ## 지금 내가 할 일 (2026-12-16 기준)
+- [ ] Codex에 mes-api 조회 API 넘기기 (설계 PR #61 merge됨): "docs/tasks/codex-mes-equipment-api.md 작업 memo대로 작업하고 PR을 열어 줘". Claude에게 "Codex에 넘겨 줘"라고 해도 된다
+- [ ] PR #62(study 문서): Codex 지적 없음, CI 통과 → merge
+- [ ] `docs/study/dashboard-web.md` 읽어 보기: dashboard가 mes-api를 nginx proxy로 부르는 이유(CORS가 필요 없음), `VITE_` 환경변수가 build할 때 정해지는 이유를 설명할 수 있으면 된다
+- [ ] dashboard 설계 읽어 보기: `docs/spec.md` §7. 설비 card의 상태 표시 우선순위("연결 끊김"이 고장보다 먼저인 이유)와, mes-api가 멈췄을 때와 simulator가 멈췄을 때 화면이 어떻게 다르게 보이는지
 - [ ] GitHub에서 원격 branch `feat/mes-api-mqtt` 지우기 (JPA로 바꾸기 전 version, PR 없음, 쓰지 않음)
 - [ ] mes-api DB 접근 규칙 읽어 보기: `mes-api/README.md`의 DB 절. 어떤 table을 JPA로, 어떤 조회를 SQL로 하는지와 섞을 때 주의할 점을 설명할 수 있으면 된다
 - [ ] 작업지시를 하달해야 차가 투입된다 (PR #57부터 compose `SIM_FREE_RUN=false`): `POST /api/plans` → `POST /api/work-orders` → `/release`, 예시는 `mes-api/README.md` "사용 예". MES 없이 data를 만들려면 `.env`에 `SIM_FREE_RUN=true`
 - [ ] PR #60(simulator warm 재시작) merge 뒤 local에서 `docker compose up --build -d` 한 번. 새 volume `simulator-state`가 생기고 처음 한 번은 cold start, 그 뒤 재시작부터 warm 재시작이다. DB 초기화는 필요 없다. `docker compose logs simulator`의 첫 줄이 `warm restart (boot …)`인지 `cold start (boot …)`인지로 구분된다
 - [ ] simulator warm 재시작 읽어 보기: `simulator/README.md`의 "재시작과 상태 보존" 절. 왜 tick마다 OPC UA에 쓰기 **전에** 저장하는지(오래된 상태로 복원하면 MES의 차가 끝나지 않음), warm 재시작에서 기동 ID가 그대로인 이유, 종료 전 1초를 기다리는 이유(gateway가 아직 읽지 않은 마지막 tick)를 설명할 수 있으면 된다
 - [ ] 일부러 cold start하는 법 (필요할 때): `docker compose stop simulator` → `docker compose run --rm --no-deps simulator python -m simulator.state discard` → `docker compose start simulator`. `docker compose down -v`도 DB와 함께 상태 file을 지운다
-- [ ] session 정리 PR(2026-12-14·15·16, #54): Claude가 "merge하셔도 됩니다"라고 하면 merge. merge된 PR page의 **Revert button은 누르지 않는다** (PR #37)
+- [ ] session 정리 PR(2026-12-14·15·16 세 번째 session까지, #54): Claude가 "merge하셔도 됩니다"라고 하면 merge. merge된 PR page의 **Revert button은 누르지 않는다** (PR #37)
 - [ ] PR #50(MES table) merge 뒤 local DB 초기화를 아직 안 했다면: `docker compose down -v` → `docker compose up --build`. 그 뒤 browser에서 `http://localhost:8080/actuator/health`가 `"status":"UP"`인지 본다. 지금까지 쌓인 telemetry·실적 data는 지워진다
 - [ ] mes-api Spring Boot version 정하기 (급하지 않음): spec이 "Spring Boot 3"이라 3.x 마지막 version(3.5.16)을 썼다. 최신은 4.x다. 그대로 둘지, 4.x로 올리고 spec을 고칠지
 - 참고: Codex의 GitHub PR review(`@codex review`)는 ChatGPT Plus 이상에서만 된다. 구독이 끊기면 Claude PR을 merge할 기준(다른 AI의 review)을 채울 수 없다
