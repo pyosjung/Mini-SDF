@@ -393,8 +393,8 @@ module별 진행 상황의 원본은 이 표다 (README·roadmap에는 적지 �
 | line simulator | `simulator/` | 1주차 완료, UNS topic·line 흐름(buffer·대기 이유·`unit` event)·작업지시 하달(dispatch·기동 대기·CLI) 구현. OPC UA server로 전환(주소 공간·method·unit buffer, MQTT 직접 연결 제거). 차 1대 단위 투입(D-21): MES `unit_id` 목록 dispatch, 기동 handshake(`boot_id`), 이번 기동 투입 기억, launch event(`kind`). 기동 대기·CLI 하달 제거. warm 재시작(D-26·D-30): tick마다 OPC UA 쓰기 전 상태 file 저장·복원, 읽기 실패 때 cold start와 `.broken`, 저장 실패 때 file 삭제, 투입 기억 1000개, 지우기 명령, 종료 전 1초 대기, compose volume `simulator-state` |
 | OPC UA gateway | `gateway/` | 구현 (§2 "OPC UA 연결과 gateway", D-20): telemetry·status(`work_order_id` 포함)·unit·launch(최소 한 번, `kind`로 topic 선택)·cmd·dispatch(`units` 형식) 전달, connection 2종(`simulator` online에 `boot_id`), 1초 재연결, `BootId`로 재시작 인식 |
 | 수집·Rule engine | `ingest/` | 1주차 완료, spool·seq 누락 감지·LWT, UNS 구독·설비별 alarm topic·`idle_reason`·`work_order_id` 저장·`unit` → `production_unit` 저장 구현 |
-| MES API | `mes-api/` | 2주차. 설계(§6, D-21·D-23·D-25). 구현: §4 MES table·seed, Spring Boot 뼈대(DB 연결·`/actuator/health`), compose·CI(`./gradlew test`), 차·작업지시·비가동 상태 계산(`domain` package: 하달·취소·launch·unit·simulator online, dispatch 목록, 비가동 열기·닫기). MQTT 처리(Paho persistent session·수동 ack, 처리 실패 시 다시 받기, 오래된 `DOWN` 거르기), dispatch 발행 thread, 생성·하달·취소 API(D-28). DB 접근을 JPA entity(상태 전이 method, dirty checking)와 `JdbcClient`(다른 module table 읽기)로 나눔(D-29). 남은 것: 조회 REST API, OpenAPI 계약 file |
-| dashboard | `dashboard/` | 3주차 |
+| MES API | `mes-api/` | 2주차. 설계(§6, D-21·D-23·D-25). 구현: §4 MES table·seed, Spring Boot 뼈대(DB 연결·`/actuator/health`), compose·CI(`./gradlew test`), 차·작업지시·비가동 상태 계산(`domain` package: 하달·취소·launch·unit·simulator online, dispatch 목록, 비가동 열기·닫기). MQTT 처리(Paho persistent session·수동 ack, 처리 실패 시 다시 받기, 오래된 `DOWN` 거르기), dispatch 발행 thread, 생성·하달·취소 API(D-28). DB 접근을 JPA entity(상태 전이 method, dirty checking)와 `JdbcClient`(다른 module table 읽기)로 나눔(D-29). 남은 것: 조회 REST API(첫 번째 `GET /api/equipment`는 형식 설계됨, D-31), OpenAPI 계약 file |
+| dashboard | `dashboard/` | 2주차 수직 slice 설계(§7 "line 현황" 화면, D-31). 구현 없음. 실시간 연결·alarm·OEE 화면은 3주차 |
 | PHM | `phm/` | 3주차 |
 | SD Brain-lite | `brain/` | 4주차 |
 
@@ -481,7 +481,7 @@ ISO 22400-2의 정의를 따른다. 2주차에는 table(§4)과 기준 data만 �
 
 | method·경로 | 하는 일 |
 |---|---|
-| `GET /api/equipment` | 설비 8대 기준정보 + 현재 상태(마지막 telemetry: `status`, `idle_reason`, `work_order_id`, 진동·온도, `ts`). **수직 slice 첫 endpoint** |
+| `GET /api/equipment` | 설비 8대 기준정보 + 현재 상태(마지막 telemetry). **수직 slice 첫 endpoint**, 형식은 아래 "설비 현재 상태" (D-31) |
 | `POST /api/plans`, `GET /api/plans?date=` | 생산 계획 |
 | `POST /api/work-orders` (`plan_id`, `quantity`) | 작업지시 생성 (`PLANNED`) |
 | `GET /api/work-orders?status=`, `GET /api/work-orders/{id}` | 작업지시 + 실적 집계 (위 집계 field) |
@@ -499,6 +499,36 @@ ISO 22400-2의 정의를 따른다. 2주차에는 table(§4)과 기준 data만 �
   - 오류: body 값이 틀리면 400, 없는 계획·작업지시는 404, 상태가 맞지 않으면 409. 모두 Problem Details.
   - JSON field 이름은 snake_case다 (MQTT payload와 같게).
 - OpenAPI 계약 file(`docs/api/openapi.json`)과 계약 test는 조회 API PR에서 springdoc과 함께 넣는다. 그때 위 4개 endpoint도 포함한다.
+  첫 조회 API PR은 아래 `GET /api/equipment`다.
+
+- **설비 현재 상태 `GET /api/equipment`** (D-31). dashboard의 첫 화면(§7)이 2초마다 부른다.
+  ```json
+  {
+    "as_of": "2026-12-16T09:00:05.120Z",
+    "stale_after_s": 10,
+    "equipment": [
+      {
+        "code": "BODY-01", "name": "차체 용접로봇 #1",
+        "process": "BODY", "process_name": "차체", "nominal_cycle_s": 50.0,
+        "stale": false,
+        "current": {
+          "ts": "2026-12-16T09:00:04.000Z", "status": "IDLE", "idle_reason": "BLOCKED",
+          "work_order_id": 17, "cycle_time_s": 50.8, "vibration_mm_s": 2.1,
+          "current_a": 12.0, "temperature_c": 35.2, "good_total": 120, "ng_total": 2
+        }
+      }
+    ]
+  }
+  ```
+  - `equipment`: 기준정보 `equipment` table의 모든 설비(지금 8대). 순서는 line 순서(`process.seq`, 그다음 설비 code). telemetry가 없는 설비도 빠지지 않는다.
+  - `current`: 그 설비의 **가장 최근 telemetry 1행** (`telemetry` table, `ts`가 가장 큰 행). field 이름·뜻은 §2 telemetry payload와 같다 (`seq`·`process`는 뺀다). telemetry가 한 번도 없으면 `null`.
+  - `as_of`: mes-api가 응답을 만든 시각(UTC). 화면은 "마지막 수신 N초 전"을 `as_of − current.ts`로 계산한다. 브라우저 시계가 server와 달라도 틀리지 않게 하기 위해서다.
+  - `stale`: `current`가 `null`이거나 `as_of − current.ts > stale_after_s`이면 `true`. 경계: 정확히 `stale_after_s`초 지난 행은 `false`. telemetry는 1초마다 오므로 10초(10건) 넘게 새 행이 없으면 simulator·gateway·ingest 중 어딘가 끊긴 것이다.
+    `stale`이면 `current`의 `status`는 지금 상태가 아니라 마지막으로 알던 상태다. 화면은 상태 대신 "연결 끊김"을 보여 준다.
+  - `stale_after_s`: 환경변수 `MES_EQUIPMENT_STALE_S` (기본 10). 화면 표시용으로 응답에 함께 준다.
+  - 읽기는 `JdbcClient` SQL 1개(D-29: 다른 module이 쓰는 `telemetry`·기준정보 읽기): `equipment`·`process`에 설비별로 telemetry 마지막 1행을 `LEFT JOIN LATERAL (… ORDER BY ts DESC LIMIT 1)`로 붙인다. 고유 index `(equipment_code, ts)`를 타므로 telemetry 행 수와 상관없이 설비당 1행만 읽는다.
+  - 오류: DB에 연결하지 못하거나 SQL이 실패하면 503 Problem Details. 화면은 이 응답과 network 오류를 같게 다룬다 (§7).
+  - 진동·온도가 경고 수준인지는 이 응답에 넣지 않는다. 기준은 ingest의 Rule(§3)이 갖고 있고, 3주차 alarm 화면이 `alarm` table로 보여 준다 (기준을 두 곳에 두지 않기 위해).
 
 ### 장애·재시작
 | 상황 | 동작 | 결과 |
@@ -514,3 +544,52 @@ ISO 22400-2의 정의를 따른다. 2주차에는 table(§4)과 기준 data만 �
 
 - 한계: 옛 기동의 unit event가 새 `boot_id` online보다 **늦게** 도착하면(같은 연결이라 정상적으로는 없음), 이미 되돌려 다시 투입한 차가 두 번 만들어질 수 있다. mes-api는 두 번째 unit을 무시하고 경고 log를 남긴다.
 - Paho의 수동 ack(`setManualAcks`)로 "처리 성공 후 ack"를 지킨다.
+
+## 7. dashboard (D-31)
+
+React + TypeScript (roadmap 기술 stack). 2주차 수직 slice에서는 **"line 현황" 화면 1개**만 만든다: 설비 8대의 지금 상태를 line 순서로 보여 준다.
+실시간 연결(WebSocket/MQTT), alarm·OEE·MES 화면은 3주차에 따로 설계한다.
+
+### 구성과 배포
+- build: Vite. UI library·상태 관리 library는 쓰지 않는다 (화면 1개, CSS만). Node는 LTS(24), version은 구현 PR의 `package.json`·Dockerfile에 적는다.
+- 배포: Docker multi-stage build — Node로 build한 정적 file을 nginx가 내보낸다. nginx가 `/api/`를 `http://mes-api:8080/api/`로 넘긴다 (reverse proxy).
+  브라우저는 dashboard 주소 하나만 보므로 mes-api에 CORS(다른 origin 허용) 설정이 필요 없다.
+- compose service `dashboard`, host port `127.0.0.1:3000:80` (`DASHBOARD_PORT`로 바꿀 수 있음). `docker-compose.prtest.yml`에서는 port를 열지 않는다.
+- 개발할 때: `npm run dev`(Vite 개발 server)가 `/api`를 `MES_API_URL`(기본 `http://localhost:8080`)로 넘긴다. 사람의 compose mes-api를 그대로 쓴다.
+
+### "line 현황" 화면
+- 공정(차체·도장·의장)별로 묶어 line 순서로 설비 card 8개를 놓는다. card 하나에 다음을 보여 준다.
+  - 설비 code·이름, **상태 표시**(아래 표), 작업지시 ID(`work_order_id`, 없으면 "-"), 진동 `mm/s`, 온도 `°C`, 전류 `A`, 마지막 cycle time과 기준 cycle(`nominal_cycle_s`), 누적 양품·불량.
+  - 마지막 수신: `as_of − current.ts`를 "3초 전", "2분 전"처럼 (60초 미만은 초, 60분 미만은 분, 그 이상은 시간).
+- 상태 표시는 색만으로 구분하지 않고 글자를 함께 쓴다.
+
+| 조건 (위에서부터 먼저 맞는 것) | 글자 | 색 |
+|---|---|---|
+| `stale` (`current`가 `null` 포함) | 연결 끊김 | 회색 |
+| `status = DOWN` | 고장 | 빨강 |
+| `status = IDLE`, `idle_reason = STARVED` | 대기: 앞 공정 차 없음 | 노랑 |
+| `status = IDLE`, `idle_reason = BLOCKED` | 대기: 뒤 공정 막힘 | 노랑 |
+| `status = IDLE`, `idle_reason = NO_ORDER` | 대기: 작업지시 없음 | 노랑 |
+| `status = IDLE`, 그 밖의 `idle_reason` | 대기 | 노랑 |
+| `status = RUN` | 가동 | 초록 |
+| 그 밖의 `status` (계약 밖 값) | 그 값 그대로 | 회색 |
+
+- 시각은 브라우저의 지역 시간으로 보여 준다 (data는 UTC).
+
+### 갱신과 장애 처리
+- `GET /api/equipment`를 **2초마다** 부른다 (`VITE_POLL_INTERVAL_MS`, 기본 2000, build할 때 정해짐). 앞 요청이 끝난 뒤 2초를 기다려 다음 요청을 보낸다 (응답이 느려도 요청이 쌓이지 않는다). 요청 하나는 5초가 넘으면 끊는다.
+- 실패(network 오류, 5초 초과, 200이 아닌 응답): 마지막으로 받은 화면을 그대로 두고 흐리게 한 뒤, 위에 "mes-api 응답 없음 — 마지막 성공 HH:MM:SS, N회 연속 실패" 띠를 띄운다. 처음부터 한 번도 받지 못했으면 card 대신 이 띠만 보인다.
+  다음 요청이 성공하면 띠를 내리고 연속 실패 수를 0으로 되돌린다. 사람이 새로 고침할 필요가 없다.
+- 장애마다 화면이 어떻게 보이는지:
+
+| 장애 | 화면 |
+|---|---|
+| mes-api 정지·재시작, DB 정지 (503) | 위 띠. 복구되면 다음 요청에서 저절로 사라짐 |
+| simulator·gateway·ingest 정지 | mes-api는 응답하므로 띠는 없고, 10초 뒤 모든 card가 "연결 끊김" |
+| 설비 1대만 telemetry가 끊김 | 그 card만 "연결 끊김" |
+| dashboard container 재시작 | 정적 file이라 상태가 없다. 새로 고침하면 그대로 |
+
+### test
+- 계산은 화면 code와 나눠 순수 함수로 두고 Vitest로 단위 test한다: 상태 표시 표의 각 행(우선순위 포함, `stale`이면 `DOWN`이어도 "연결 끊김"), 마지막 수신 표기의 경계(0초, 59초, 60초 → "1분 전", 3599초, 3600초 → "1시간 전"), 연속 실패 수(실패마다 1 증가, 성공하면 0).
+- CI는 `dashboard/`에서 `npm ci` → `npm run typecheck`(`tsc --noEmit`) → `npm test`(Vitest)를 돌린다 (D-16에 더함). AGENTS.md의 commit 전 확인에도 이것을 더한다.
+- 화면이 의도대로 읽히는지는 사람이 본다 (D-19 화면이 있는 PR).
