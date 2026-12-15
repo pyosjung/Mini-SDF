@@ -17,6 +17,18 @@ class UnitBuffer:
         self._events: deque[dict] = deque(maxlen=capacity)
         self.last_seq = 0  # UnitSeq: number of the newest event (0 = none yet)
 
+    @classmethod
+    def restore(cls, capacity: int, last_seq: int, events: list[dict]) -> "UnitBuffer":
+        """Buffer as saved for a warm restart (state.py). Keeps the newest `capacity` events."""
+        buf = cls(capacity)
+        buf.last_seq = last_seq
+        buf._events.extend(events)
+        return buf
+
+    def events(self) -> list[dict]:
+        """All kept events, oldest first."""
+        return list(self._events)
+
     def append(self, event: dict) -> int:
         self.last_seq += 1
         self._events.append({**event, "unit_seq": self.last_seq})
