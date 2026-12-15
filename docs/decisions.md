@@ -460,3 +460,35 @@ AI가 대화를 바탕으로 쓰고 사람이 검토한다. 결정은 사람이 
 - 확인 방법 (구현 PR)
   - 단위 test: 저장 → 복원한 line과 원래 line에 같은 tick을 주면 같은 telemetry·event가 나온다 (난수 상태 포함, 설비 고장 중·차를 든 채 `BLOCKED`·buffer가 찬 상태 포함). 열화가 진행되는 설비가 차를 작업하던 중에 저장 → 복원한 뒤 그 차가 끝날 때의 `cycle_time_s`가 원래 line과 같다. 깨진 JSON·필수 값 없음·형식 version·설비 구성·`SIM_SPEED` 불일치 → cold start와 `.broken`. 저장 실패 → file 삭제. tick에서 OPC UA 쓰기보다 저장이 먼저. 투입 기억 1000개 경계(1000번째는 기억, 1001번째에서 가장 오래된 것이 빠짐). unit buffer가 가득 찬 상태 복원.
   - Docker (`msdf-prtest`): (1) 10대 하달 → 생산 중 `docker compose restart simulator` → `boot_id` 그대로, 모든 차 `relaunch_count = 0`, 작업지시별 GOOD+NG = 10, ingest와 MES 실적 일치, gateway·ingest log에 seq 재시작·누락 경고 없음. (2) 생산 중 `docker compose kill simulator`(SIGKILL) 뒤 `start` → (1)과 같은 결과. (3) ASSY-02 고장으로 `DOWN` 중 재시작 → 켜진 뒤에도 `DOWN`, `downtime` 열린 1행 유지 → `repair` → 닫힌 1행, `end_estimated = false`. (4) 지우기 명령으로 cold start → 새 `boot_id`, 재공 `relaunch_count = 1`, GOOD+NG = 10. (5) 상태 file을 깨뜨리고 재시작 → cold start, `.broken` 남음. (6) tick 저장 시간 평균·최대.
+
+### D-31 수직 slice: `GET /api/equipment` 형식과 dashboard "line 현황" 화면의 구성·갱신 방식 (2026-12-16) — 제안 (설계 PR merge로 확정)
+- 상황: roadmap 2주차의 수직 slice(mes-api 조회 endpoint 1개 + dashboard 화면 1개)를 시작하려 했다. 기술 stack은 React + TypeScript로 정해져 있지만(roadmap), 다음이 정해지지 않았다.
+  `GET /api/equipment`의 응답 field, "현재 상태"가 낡았는지 누가 어떻게 판단하는지, 화면이 mes-api를 어떻게 부르는지(다른 origin이면 CORS가 필요), 얼마나 자주 갱신하는지, 실패했을 때 화면이 어떻게 보이는지, Docker로 어떻게 띄우는지.
+- 제안 (AI, spec §6 "설비 현재 상태", §7)
+  1. **응답 형식**: `{as_of, stale_after_s, equipment: [...]}`. 설비마다 기준정보(code·이름·공정·기준 cycle)와 가장 최근 telemetry 1행(`current`, 없으면 `null`), 낡음 여부 `stale`. 순서는 line 순서.
+  2. **낡음 판단은 mes-api가 한다**: `as_of − current.ts > MES_EQUIPMENT_STALE_S`(기본 10초)이면 `stale`. 경계값(정확히 10초)은 낡지 않음.
+  3. **같은 origin**: dashboard container의 nginx가 정적 file을 내보내고 `/api/`를 mes-api로 넘긴다. host port 3000.
+  4. **2초 polling**: 앞 요청이 끝난 뒤 2초 기다려 다음 요청, 요청당 5초 제한. 실패하면 마지막 화면을 흐리게 두고 위에 실패 띠.
+  5. **build·test**: Vite, UI library 없음, Vitest로 순수 함수(상태 표시, 마지막 수신 표기, 연속 실패 수) 단위 test, CI에 typecheck·test 추가.
+  6. **진동·온도의 경고 색은 넣지 않는다**: 기준은 ingest Rule(§3)에만 두고, 3주차 alarm 화면에서 `alarm` table로 보여 준다.
+- 이유
+  - 1·2번: 브라우저가 `now − ts`로 계산하면 사람 PC 시계가 server와 몇 초만 달라도 "연결 끊김"이 잘못 뜬다. server 시각(`as_of`)을 함께 주면 화면은 응답 안의 두 시각만 빼면 된다. 기준값을 응답에 넣어 화면과 server가 다른 숫자를 쓸 일이 없다.
+  - 10초: telemetry는 1초마다 온다. gateway 재연결(1초)·ingest의 DB 일괄 저장 지연으로 몇 초는 늦을 수 있어 그보다 넉넉하고, 사람이 고장을 알아차려야 하는 시간보다는 짧다.
+  - `status`를 "마지막 telemetry"에서 읽는 것은 spec §6 표에 이미 있던 기준이다. MES `downtime`은 고장 구간 기록이라 대기 이유·진동이 없다.
+  - 3번: 실제 배포에서도 화면과 API를 한 주소 뒤에 두는 방식이 흔하다. CORS를 열면 mes-api에 허용 origin 설정이 생기고, port가 바뀔 때마다 고쳐야 한다.
+  - 4번: 수직 slice의 목표는 "DB → API → 화면"이 끝까지 이어지는 것이다. 실시간 연결(WebSocket/MQTT)은 roadmap 작업 배정에서 따로 고위험(1, 2)으로 둔 3주차 작업이라 여기서 정하지 않는다. 설비 8행·SQL 1개라 2초 polling의 부하는 무시할 만하고, telemetry가 1초 주기라 화면 지연은 최대 약 3초다. 앞 요청이 끝난 뒤 기다리는 방식은 mes-api가 느릴 때 요청이 겹겹이 쌓이지 않는다.
+  - 5번: 화면 1개에 UI library(MUI 등)를 넣으면 배울 것과 bundle만 커진다. 3주차 chart가 필요해지면 그때 고른다.
+- 검토한 대안
+  - mes-api에 CORS 허용 + dashboard를 별도 port의 정적 server로: 위 3번 이유로 고르지 않음.
+  - Grafana로 화면 만들기: 빠르지만 roadmap의 목표 직무 기술(React)과 다르고, 3주차 MES 입력 화면(불량 분류·비가동 사유)을 만들 수 없다. Grafana는 확장 track의 monitoring 용도로 남긴다.
+  - Next.js: server rendering이 필요 없다. 정적 file로 충분하다.
+  - 지금 Server-Sent Events로 실시간: 3주차 실시간 설계와 겹친다. 그때 polling을 바꾸면 화면 component는 그대로 쓴다 (data를 받는 부분만 교체).
+  - `stale`을 브라우저에서 계산: 위 1·2번 이유(시계 차이).
+  - 응답을 설비 배열만으로: 기준 시각과 기준값을 넣을 곳이 없다.
+- 감수한 점
+  - polling이라 화면이 최대 약 3초 늦다. 3주차 실시간 연결로 줄인다.
+  - `as_of`(mes-api 시계)와 `ts`(simulator 시계)는 같은 host의 container라 같다고 본다. 다른 machine에 나눠 띄우면 시계 차이만큼 틀린다.
+  - `VITE_POLL_INTERVAL_MS`는 build할 때 정해져 바꾸려면 다시 build해야 한다.
+- 작업 나누기 (제안)
+  - mes-api `GET /api/equipment` + springdoc·OpenAPI 계약 file: 형식이 여기서 정해지고 한 module만 고치므로 저위험 → Codex (`docs/tasks/codex-mes-equipment-api.md`).
+  - dashboard 새 module + compose·prtest·CI·AGENTS.md: 여러 곳을 고치고 새 module의 틀을 정하므로 고위험(2) → Claude. API PR이 merge된 뒤 Docker로 확인한다.
