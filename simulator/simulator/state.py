@@ -130,7 +130,7 @@ def _restore(data, specs, capacities, speed, free_run, unit_capacity) -> tuple[L
             raise StateError(f"buffer holds more than {cap} units")
         buf.extend(_unit(u) for u in saved)
 
-    return line, _restore_units(_dict(data, "units"), unit_capacity)
+    return line, _restore_units(_dict(data, "units"), unit_capacity, set(codes))
 
 
 def _restore_machine(m: Equipment, d: object) -> None:
@@ -161,16 +161,38 @@ def _unit(d: object) -> Unit:
     return Unit(_str(d, "unit_id"), _opt(d, "work_order_id", int), _opt(d, "vehicle_model", str))
 
 
-def _restore_units(d: dict, capacity: int) -> UnitBuffer:
+def _restore_units(d: dict, capacity: int, codes: set[str]) -> UnitBuffer:
     last_seq = _int(d, "last_seq")
     events = _list(d, "events")
-    if last_seq < 0 or not all(isinstance(e, dict) for e in events):
-        raise StateError("units: bad last_seq or event")
+    if last_seq < 0:
+        raise StateError("units: bad last_seq")
+    for e in events:
+        _check_event(e, codes)
     seqs = [_int(e, "unit_seq") for e in events]
     # Numbered without gaps and ending at UnitSeq (UnitBuffer.fetch relies on it).
     if seqs and seqs != list(range(last_seq - len(seqs) + 1, last_seq + 1)):
         raise StateError("units: unit_seq not consecutive up to last_seq")
     return UnitBuffer.restore(capacity, last_seq, events)
+
+
+def _check_event(e: object, codes: set[str]) -> None:
+    """A launch or unit payload (docs/spec.md §2) the gateway can route. The gateway skips and
+    acknowledges an event it cannot route, so a broken one restored here would be lost for good
+    (Codex review PR #60): refuse the whole file instead."""
+    kind = _str(e, "kind")
+    _str(e, "ts")
+    _str(e, "unit_id")
+    _opt(e, "work_order_id", int)
+    _opt(e, "vehicle_model", str)
+    if _str(e, "equipment") not in codes:
+        raise StateError(f"event equipment {e['equipment']!r} is not on the line")
+    if kind == "launch":
+        _str(e, "boot_id")
+    elif kind == "unit":
+        if _str(e, "result") not in ("GOOD", "NG"):
+            raise StateError(f"event result {e['result']!r}")
+    else:
+        raise StateError(f"event kind {kind!r}")
 
 
 # Typed reads: a missing key or a value of the wrong type makes the whole file unusable.

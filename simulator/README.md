@@ -215,7 +215,7 @@ CLI는 MQTT로 `cmd`를 보낸다. gateway가 받아 OPC UA method로 넘긴다 
 | `simulator/server.py` | OPC UA 주소 공간 만들기, 1초 계산 결과를 변수에 쓰기(쓰기 전에 저장), method 연결(결과 전에 저장) | 통신 부분 |
 | `simulator/main.py` | 켤 때 warm/cold 결정, 1초마다 계산 → 저장 → server에 쓰기, 종료 전 1초 대기 | 짧음 |
 | `simulator/control.py` | 고장·수리 명령을 MQTT로 보내는 작은 program | 짧음 |
-| `tests/` | `test_line.py`(흐름), `test_orders.py`(투입 순서·기동 handshake), `test_equipment.py`(sensor·고장), `test_topics.py`(topic), `test_units.py`(실적 보관), `test_server.py`(OPC UA 주소 공간·method·한 번에 쓰기·쓰기 전 저장), `test_state.py`(복원한 line이 꺼지지 않은 line과 똑같이 움직이는지, 깨진 file, 저장 실패) | 무엇을 보장하는지 목록으로 보기 좋음 |
+| `tests/` | `test_line.py`(흐름), `test_orders.py`(투입 순서·기동 handshake), `test_equipment.py`(sensor·고장), `test_topics.py`(topic), `test_units.py`(실적 보관), `test_server.py`(OPC UA 주소 공간·method·한 번에 쓰기·쓰기 전 저장), `test_restart_state.py`(복원한 line이 꺼지지 않은 line과 똑같이 움직이는지, 깨진 file, 저장 실패) | 무엇을 보장하는지 목록으로 보기 좋음 |
 
 계산(`line.py`, `orders.py`, `equipment.py`, `units.py`, `state.py`의 변환)과 통신·file(`server.py`, `state.py`의 저장)을 나눠 둔 이유: 계산은 통신 없이도 test할 수 있어야 하기 때문이다 (AGENTS.md 규칙).
 

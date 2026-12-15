@@ -100,15 +100,20 @@ def test_cycle_time_of_unit_worked_on_while_degrading_survives_restore():
     assert c.last_cycle_s == m.last_cycle_s
 
 
+def unit_event(n, result="GOOD"):
+    return {"kind": "unit", "ts": "2026-12-16T09:00:00.000+00:00", "unit_id": f"U{n:09d}", "work_order_id": 1,
+            "vehicle_model": "AVANTE", "equipment": "ASSY-03", "result": result}
+
+
 def test_full_unit_buffer_is_restored_with_its_numbers():
     line, _ = fresh()
     units = UnitBuffer(3)
     for n in range(5):
-        units.append({"kind": "unit", "unit_id": f"U{n}"})
+        units.append(unit_event(n))
     _, copy = through_json(line, units, capacity=3)
     assert copy.last_seq == 5
     assert [e["unit_seq"] for e in copy.fetch(0)] == [3, 4, 5]
-    assert copy.append({"kind": "unit", "unit_id": "U5"}) == 6
+    assert copy.append(unit_event(5)) == 6
 
 
 def test_launched_units_are_not_launched_again_after_restore():
@@ -132,11 +137,19 @@ def test_settings_other_than_speed_come_from_the_new_environment():
 
 
 def good_data():
+    """Has launch events (MES units) and, after 60 ticks, unit events."""
     line, units = fresh(free_run=False)
     dispatch(line, 10)
-    for i in range(30):
+    for i in range(60):
         tick(line, units, i)
-    return json.loads(json.dumps(snapshot(line, units, SPEED)))
+    data = json.loads(json.dumps(snapshot(line, units, SPEED)))
+    kinds = [e["kind"] for e in data["units"]["events"]]
+    assert kinds[0] == "launch" and "unit" in kinds
+    return data
+
+
+def unit_events(d):
+    return [e for e in d["units"]["events"] if e["kind"] == "unit"]
 
 
 def broken(mutate):
@@ -160,6 +173,16 @@ BAD = {
     "empty boot_id": lambda d: d.update(boot_id=""),
     "too many in buffer": lambda d: d["buffers"].__setitem__(0, [{"unit_id": "A", "work_order_id": None, "vehicle_model": None}] * 2),
     "finished without unit": lambda d: d["machines"][7].update(unit=None, finished=True),
+    # Events the gateway could not route would be skipped and acknowledged, i.e. lost (Codex review PR #60)
+    "event without kind": lambda d: d["units"]["events"][0].pop("kind"),
+    "event unknown kind": lambda d: d["units"]["events"][0].update(kind="other"),
+    "event without equipment": lambda d: unit_events(d)[0].pop("equipment"),
+    "event equipment not on line": lambda d: unit_events(d)[0].update(equipment="ASSY-09"),
+    "unit event without result": lambda d: unit_events(d)[0].pop("result"),
+    "unit event bad result": lambda d: unit_events(d)[0].update(result="OK"),
+    "launch event without boot_id": lambda d: d["units"]["events"][0].pop("boot_id"),
+    "event without unit_id": lambda d: d["units"]["events"][0].pop("unit_id"),
+    "event work_order_id as string": lambda d: d["units"]["events"][0].update(work_order_id="1"),
 }
 
 
@@ -296,10 +319,7 @@ def test_state_file_size_is_small(tmp_path):
     line, _ = fresh()
     units = UnitBuffer(1000)
     for n in range(1000):
-        units.append(
-            {"kind": "unit", "ts": "2026-12-16T09:00:00.000+00:00", "unit_id": f"U{n:09d}", "work_order_id": 12,
-             "vehicle_model": "SONATA", "equipment": "ASSY-03", "result": "GOOD"}
-        )
+        units.append(unit_event(n))
     path = tmp_path / "state.json"
     StateStore(str(path), SPEED, line, units).save()
     assert os.path.getsize(path) < 1_000_000
